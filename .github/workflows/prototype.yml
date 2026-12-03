@@ -1,0 +1,52 @@
+name: Prototype checks
+
+on:
+  pull_request:
+    paths:
+      - 'prototype/**'
+      - 'tests/prototype/**'
+      - '.github/workflows/prototype.yml'
+
+concurrency:
+  group: prototype-checks-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chromium
+          - browser: firefox
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - run: npm ci --prefix tests/prototype
+      - name: Install Chromium headless shell
+        if: matrix.browser == 'chromium'
+        run: npm exec --prefix tests/prototype -- playwright install --with-deps --only-shell chromium
+      - name: Install Firefox
+        if: matrix.browser == 'firefox'
+        run: npm exec --prefix tests/prototype -- playwright install --with-deps firefox
+      - name: Run browser and accessibility checks
+        shell: bash
+        run: |
+          python3 -m http.server 3000 --bind 127.0.0.1 --directory prototype &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --retry 5 --retry-connrefused --retry-delay 1 --max-time 2 --fail --silent --show-error --output /dev/null http://localhost:3000/
+          if [[ "${{ matrix.browser }}" == "firefox" ]]; then
+            npm --prefix tests/prototype run test:firefox
+          else
+            npm --prefix tests/prototype run test
+          fi
