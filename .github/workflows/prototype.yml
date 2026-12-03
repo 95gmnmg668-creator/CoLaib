@@ -27,7 +27,7 @@ jobs:
       - run: npm exec --prefix tests/prototype -- playwright install --with-deps ${{ matrix.browser }}
       - name: Install a window manager for Firefox
         if: matrix.browser == 'firefox'
-        run: sudo apt-get install -y --no-install-recommends openbox
+        run: sudo apt-get install -y --no-install-recommends openbox x11-utils
       - name: Run browser and accessibility checks
         shell: bash
         run: |
