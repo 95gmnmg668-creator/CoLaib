@@ -123,3 +123,15 @@ test('a completed review needs an explicit false unresolved flag to yield a pass
   assert.equal(confirmed.findings.unresolved, false);
   assert.equal(reviewResult(pr, confirmed).kind, 'result');
 });
+
+test('the most recently updated connector summary takes precedence over a later-created comment', () => {
+  const pr = pull(7, SHA_NEW);
+  const connector = 'chatgpt-codex-connector[bot]';
+  const running = comment(1, codexState(SHA_NEW, { status: 'running' }), '2026-12-01T10:00:00Z', connector);
+  running.updated_at = '2026-12-01T10:15:00Z';
+  const completed = comment(2, codexState(SHA_NEW), '2026-12-01T10:05:00Z', connector);
+  const execution = codexReviewExecution(pr, [completed, running]);
+  assert.equal(execution.state, 'running');
+  assert.equal(execution.source.url, running.html_url);
+  assert.equal(reviewResult(pr, execution), null);
+});

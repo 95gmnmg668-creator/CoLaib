@@ -49,8 +49,10 @@ export function codexReviewExecution(pr, comments) {
     if (comment.user?.login?.toLowerCase() !== CODEX_CONNECTOR_LOGIN) continue;
     const match = CODEX_STATE_RE.exec(comment.body ?? '');
     if (!match) continue;
+    const updatedAt = Date.parse(comment.updated_at ?? comment.created_at);
+    if (!Number.isFinite(updatedAt) || (lastState && updatedAt < lastState.updatedAt)) continue;
     try {
-      lastState = { comment, state: JSON.parse(match[1]).code_review ?? {} };
+      lastState = { comment, updatedAt, state: JSON.parse(match[1]).code_review ?? {} };
     } catch {
       // Malformed marker: ignore, but keep the previous valid one.
     }
@@ -60,7 +62,7 @@ export function codexReviewExecution(pr, comments) {
   const headSha = pr.head?.sha;
   const reviewedSha = lastState?.state.commit_sha;
   const requestedAt = lastRequest ? Date.parse(lastRequest.created_at) : 0;
-  const stateAt = lastState ? Date.parse(lastState.comment.updated_at ?? lastState.comment.created_at) : 0;
+  const stateAt = lastState?.updatedAt ?? 0;
 
   let state = 'unknown';
   let note;
