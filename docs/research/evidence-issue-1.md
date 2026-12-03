@@ -92,3 +92,10 @@ No writes; no content of the private repository is stored here.
 
 - Firing a Claude routine through its API trigger and the routine acknowledging in a test channel.
 - A Codex task started by a mention in a sandbox repository writing a CoLaib acknowledgement.
+
+## 2026-12-03 — Run the research suite on pull requests
+
+- **Context:** The agent bridge tests only had local evidence. The prototype's browser workflow belongs to its separate branch and cannot verify research changes.
+- **Decision:** Add a GitHub-hosted Node 24 job for agent bridge changes. The test job uses the existing dependency-free simulation suite and needs neither secrets nor write access. Checkout credentials are not persisted.
+- **Evidence:** The local baseline passed 39/39 using fictitious records and simulated responses. Git diff whitespace checks passed. The hosted result is tracked on the workflow PR's current head.
+- **Review:** This job verifies simulated behavior on Ubuntu. Live provider acknowledgements and sandbox controls still need separate validation.
