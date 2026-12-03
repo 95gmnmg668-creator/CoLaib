@@ -74,3 +74,10 @@ For subsequent entries record PR/head, functional change, rationale, assumptions
 - **Evidence:** The Chromium and axe suite passed locally. It checks the initial label, the label after acknowledgement in the floating window and after return, and reset on reload. Existing assertions check that the action and blocker remain visible. Git diff whitespace checks passed.
 - **Review:** Verify the heading and status are understandable together when using a screen reader. Actual assistive-technology announcements still need manual validation.
 - **Keyboard follow-up:** The headless Chromium test now uses Tab, Enter, Space and Shift+Tab in the normal window. It confirms the action details can be expanded, the acknowledgement control has a visible focus outline and is within the narrow viewport, and acknowledgement keeps focus on the control. This follow-up changes test coverage only. The local browser suite passed with the pinned Playwright Chromium.
+
+## 2026-12-03 — Respect the browser's default text size
+
+- **Context:** The prototype set pixel-based text sizes in both documents. A user who increased the browser's default font size could still receive the fixed prototype sizes.
+- **Decision:** Preserve the existing visual sizes at the standard 16 CSS pixel browser default and express body and heading sizes relative to the browser root font. Native controls scale with inherited text.
+- **Evidence:** In local Chromium, the browser suite doubled the root font size and verified that headings and the acknowledgement control doubled in size without horizontal overflow in either window. The existing reflow, keyboard and axe checks also passed. Git diff whitespace checks passed.
+- **Review:** The automated exercise changes root text size. It does not cover native browser zoom, minimum font size settings or the macOS window frame. Those checks remain in the manual validation scenario.

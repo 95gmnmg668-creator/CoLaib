@@ -28,7 +28,24 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       }, { floating, axeSource: axe.source });
       assert.deepEqual(result, { reflow: true, violations: [] });
     }
+    async function checkTextScaling(floating = false) {
+      const result = await page.evaluate(floating => {
+        const win = floating ? documentPictureInPicture.window : window;
+        const root = win.document.documentElement;
+        const sizes = () => ['h3', '#ack'].map(selector =>
+          parseFloat(win.getComputedStyle(win.document.querySelector(selector)).fontSize));
+        const original = sizes();
+        root.style.fontSize = '200%';
+        const scaled = sizes();
+        const fits = root.scrollWidth <= root.clientWidth;
+        root.style.removeProperty('font-size');
+        return { original, scaled, fits };
+      }, floating);
+      assert.deepEqual(result.scaled, result.original.map(size => size * 2));
+      assert.equal(result.fits, true);
+    }
     await audit();
+    await checkTextScaling();
     assert.equal(await page.locator('#result-label').textContent(), 'Nieuw resultaat');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
@@ -37,6 +54,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.waitForFunction(() => documentPictureInPicture.window?.document.styleSheets.length === 1);
     assert.equal(await page.locator('#float-status').textContent(), 'CoLaib staat in het zwevende venster.');
     await audit(true);
+    await checkTextScaling(true);
     const floatingState = await page.evaluate(() => {
       const doc = documentPictureInPicture.window.document;
       const button = doc.querySelector('#ack');
@@ -114,7 +132,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.equal(await fallback.locator('#float').isEnabled(), true);
       await fallback.close();
     }
-    console.log('Passed: narrow reflow, axe main/PiP, keyboard navigation and activation, PiP focus/style, acknowledgement, return/reopen/native close, fallback and rejection.');
+    console.log('Passed: narrow reflow, text scaling, axe main/PiP, keyboard navigation and activation, PiP focus/style, acknowledgement, return/reopen/native close, fallback and rejection.');
   } finally {
     await browser.close();
   }
