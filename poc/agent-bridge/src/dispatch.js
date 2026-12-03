@@ -69,20 +69,25 @@ export async function dispatchClaude({ routineId, token, text, dispatchId, ledge
 export async function dispatchCodex({ github, repo, pr, expectedHeadSha, note = '', dispatchId, ledger, dryRun = true, requireGreenChecks = true }) {
   checkDispatchId(dispatchId);
   const [owner, name] = repo.split('/');
-  const { data: pull } = await github.get(`/repos/${owner}/${name}/pulls/${pr}`);
-  if (pull.state !== 'open') throw new Error(`PR #${pr} is not open`);
-  if (pull.head.sha !== expectedHeadSha) {
-    throw new Error(`head moved: expected ${expectedHeadSha}, PR is at ${pull.head.sha}`);
+  const pullPath = `/repos/${owner}/${name}/pulls/${pr}`;
+  async function checkPull() {
+    const { data: pull } = await github.get(pullPath);
+    if (pull.state !== 'open') throw new Error(`PR #${pr} is not open`);
+    if (pull.head.sha !== expectedHeadSha) {
+      throw new Error(`head moved: expected ${expectedHeadSha}, PR is at ${pull.head.sha}`);
+    }
   }
+
+  await checkPull();
   if (requireGreenChecks) {
-    const { data: checks } = await github.get(`/repos/${owner}/${name}/commits/${pull.head.sha}/check-runs?per_page=100`);
+    const { data: checks } = await github.get(`/repos/${owner}/${name}/commits/${expectedHeadSha}/check-runs?per_page=100`);
     const runs = checks.check_runs ?? [];
     const bad = runs.filter((r) => r.status !== 'completed' || !['success', 'skipped', 'neutral'].includes(r.conclusion));
     if (!runs.length || bad.length) {
-      throw new Error(`checks not green on ${pull.head.sha.slice(0, 7)} (${bad.map((r) => r.name).join(', ') || 'no runs'})`);
+      throw new Error(`checks not green on ${expectedHeadSha.slice(0, 7)} (${bad.map((r) => r.name).join(', ') || 'no runs'})`);
     }
   }
-  const body = [`@codex review`, '', `Head: \`${pull.head.sha}\``, note, `<!-- colaib-dispatch:${dispatchId} -->`]
+  const body = [`@codex review`, '', `Head: \`${expectedHeadSha}\``, note, `<!-- colaib-dispatch:${dispatchId} -->`]
     .filter((line) => line !== undefined)
     .join('\n')
     .trim();
@@ -90,7 +95,8 @@ export async function dispatchCodex({ github, repo, pr, expectedHeadSha, note = 
   if (dryRun) return { dryRun: true, request: { method: 'POST', path, body: { body } } };
 
   github.assertWritable(repo); // fail before claiming the id
-  if (!ledger.claim(dispatchId, { agent: 'codex', repo, pr, headSha: pull.head.sha })) {
+  await checkPull(); // detect changes while checks were being fetched
+  if (!ledger.claim(dispatchId, { agent: 'codex', repo, pr, headSha: expectedHeadSha })) {
     return { duplicate: true, entry: ledger.get(dispatchId) };
   }
   try {

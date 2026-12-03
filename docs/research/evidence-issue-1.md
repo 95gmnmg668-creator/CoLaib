@@ -92,3 +92,10 @@ No writes; no content of the private repository is stored here.
 
 - Firing a Claude routine through its API trigger and the routine acknowledging in a test channel.
 - A Codex task started by a mention in a sandbox repository writing a CoLaib acknowledgement.
+
+## 2026-12-03 — Recheck the PR head before dispatching a review
+
+- **Context:** The review dispatcher looked up the PR and then its checks. The PR could change or close while the checks were being fetched.
+- **Decision:** For a write-enabled dispatch, recheck the expected head and open state after fetching the checks and immediately before claiming the dispatch ID. Keep the expected SHA in the review request. A rejected precondition leaves the ID available because no write was attempted.
+- **Evidence:** The isolated Node suite passed 40/40. A regression test changes or closes the PR after a successful check lookup and verifies that the dispatcher performs no POST and creates no ledger entry. All requests use an in-memory GitHub fake.
+- **Review:** GitHub's issue-comment POST cannot be conditioned on a PR head. A commit can still change after the final GET. The recheck narrows that window. Any later review acceptance or merge decision still needs evidence for the exact current head.

@@ -68,6 +68,30 @@ test('codex: refuses when the head moved or checks are not green', async () => {
   await assert.rejects(dispatchCodex({ github: red, repo: 'example/demo', pr: 7, expectedHeadSha: SHA_NEW, dispatchId: 'c-2', ledger: tmpLedger() }), /checks not green/);
 });
 
+test('codex: a changed or closed PR after the checks is refused before claiming the dispatch', async () => {
+  for (const [updatedPull, error] of [
+    [pull(7, SHA_OLD), /head moved/],
+    [{ ...pull(7, SHA_NEW), state: 'closed' }, /not open/],
+  ]) {
+    const routes = codexRoutes();
+    let lookups = 0;
+    routes['GET /repos/example/demo/pulls/7'] = () => lookups++ === 0 ? pull(7, SHA_NEW) : updatedPull;
+    const fetchImpl = fakeFetch(routes, { etags: false });
+    const github = new GitHub({ fetchImpl, allowWrite: true, writeAllowlist: ['example/demo'] });
+    const ledger = tmpLedger();
+    const dispatchId = 'c-recheck';
+    await assert.rejects(dispatchCodex({
+      github, repo: 'example/demo', pr: 7, expectedHeadSha: SHA_NEW, dispatchId, ledger, dryRun: false,
+    }), error);
+    assert.deepEqual(fetchImpl.calls.map(({ method, path }) => [method, path]), [
+      ['GET', '/repos/example/demo/pulls/7'],
+      ['GET', `/repos/example/demo/commits/${SHA_NEW}/check-runs?per_page=100`],
+      ['GET', '/repos/example/demo/pulls/7'],
+    ]);
+    assert.equal(ledger.get(dispatchId), undefined);
+  }
+});
+
 test('codex: dry-run composes the exact trigger with head and dispatch id, without posting', async () => {
   const fetchImpl = fakeFetch(codexRoutes());
   const github = new GitHub({ fetchImpl });
