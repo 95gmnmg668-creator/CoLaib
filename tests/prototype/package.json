@@ -2,7 +2,8 @@
   "name": "colaib-prototype-checks",
   "private": true,
   "scripts": {
-    "test": "node browser.cjs"
+    "test": "node browser.cjs",
+    "test:firefox": "node firefox.cjs"
   },
   "devDependencies": {
     "axe-core": "4.10.3",

@@ -2,6 +2,14 @@ name: Prototype checks
 
 on:
   pull_request:
+    paths:
+      - 'prototype/**'
+      - 'tests/prototype/**'
+      - '.github/workflows/prototype.yml'
+
+concurrency:
+  group: prototype-checks-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -10,6 +18,12 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chromium
+          - browser: firefox
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -18,7 +32,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --prefix tests/prototype
-      - run: npm exec --prefix tests/prototype -- playwright install --with-deps chromium
+      - run: npm exec --prefix tests/prototype -- playwright install --with-deps ${{ matrix.browser }}
       - name: Run browser and accessibility checks
         shell: bash
         run: |
@@ -26,4 +40,8 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid"' EXIT
           curl --retry 5 --retry-connrefused --retry-delay 1 --max-time 2 --fail --silent --show-error --output /dev/null http://localhost:3000/
-          npm --prefix tests/prototype test
+          if [[ "${{ matrix.browser }}" == "firefox" ]]; then
+            npm --prefix tests/prototype run test:firefox
+          else
+            npm --prefix tests/prototype run test
+          fi
