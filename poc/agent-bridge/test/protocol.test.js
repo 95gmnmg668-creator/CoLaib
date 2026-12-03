@@ -46,3 +46,43 @@ test('fold keeps the latest state per kind+id and keeps kinds independent', () =
   assert.equal(folded.find((r) => r.kind === 'human_action').state, 'resolved');
   assert.equal(folded.find((r) => r.kind === 'blocker').state, 'open');
 });
+
+test('command timestamps must represent actual calendar dates and times', () => {
+  const valid = {
+    kind: 'command',
+    id: 'deadline-test',
+    agent: 'claude',
+    state: 'issued',
+    type: 'deadline',
+    issuedAt: '2028-02-27T09:00:00Z',
+    expiresAt: '2028-02-29T18:00:00+01:00',
+    deadline: '2028-02-29T18:00:00+01:00',
+    timezone: 'Europe/Amsterdam',
+  };
+  assert.deepEqual(validateRecord(valid), []);
+  for (const [field, stamp] of [
+    ['issuedAt', '2028-13-01T10:00:00Z'],
+    ['expiresAt', '2028-02-29T25:00:00Z'],
+    ['deadline', '2027-02-29T10:00:00+01:00'],
+    ['deadline', '2028-04-31T10:00:00+01:00'],
+  ]) {
+    const record = { ...valid, [field]: stamp };
+    const parsed = parseRecords(`<!-- colaib:v1 ${JSON.stringify(record)} -->`);
+    assert.equal(parsed.records.length, 0);
+    assert.equal(parsed.invalid.length, 1);
+    assert.match(validateRecord(record).join(' '), new RegExp(`command\\.${field}`));
+  }
+});
+
+test('unrecognized record kinds are reported alongside valid records', () => {
+  const valid = renderRecord({ kind: 'result', id: 'check-1', state: 'new', what: 'Check complete' });
+  const unsupportedKinds = ['unrecognized', 'constructor', { label: 'result' }];
+  const unsupported = unsupportedKinds.map(kind => `<!-- colaib:v1 ${JSON.stringify({ kind })} -->`);
+  const result = parseRecords([...unsupported, valid].join('\n'));
+  assert.deepEqual(result.records.map(record => record.id), ['check-1']);
+  assert.deepEqual(result.invalid.map(({ errors }) => errors), [
+    ['unknown kind: unrecognized'],
+    ['unknown kind: constructor'],
+    ['kind must be a string'],
+  ]);
+});

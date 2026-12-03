@@ -100,3 +100,11 @@ No writes; no content of the private repository is stored here.
 - **Evidence:** The local baseline passed 39/39 using fictitious records and simulated responses. Git diff whitespace checks passed. The hosted result is tracked on the workflow PR's current head.
 - **Review:** This job verifies simulated behavior on Ubuntu. Live provider acknowledgements and sandbox controls still need separate validation.
 - **Composition check:** Started a detached worktree at the CI baseline `e71267e`. Applied only the `poc/agent-bridge` diffs against the PR #2 head from PR #11 (`c0c95be`, including #9), #12 (`eb72173`), #14 (`84414af`), #15 (`49a608f`) and #18 (`d687f6e`). The only code-tree conflict was concurrent insertion at the end of `test/snapshot.test.js`. Keeping both test groups resolved it without changing their assertions. The local combined suite passed 47/47 and the staged whitespace check passed. The rehearsal is local. The remote PR branches retain their individual review histories and the shared evidence log must still be reconciled if changes are integrated.
+
+## 2026-12-03 — Reject impossible command dates
+
+- **Context:** The timestamp format check accepted values resembling ISO 8601 even if the date did not exist. Some such values are normalized silently by JavaScript, and others cannot be compared at a checkpoint.
+- **Decision:** Validate the timestamp's type, format, parsed instant and calendar date for issuance, expiry and deadline. Keep the explicit offset and existing timezone requirements. This applies when issuing and reading commands through the shared validator.
+- **Evidence:** The local suite passed 40/40. A regression test accepts a valid leap-day deadline and rejects an invalid month, hour, non-leap day and month-end date, including the read path. Tests use synthetic records.
+- **Review:** The change preserves the existing policy that the explicit offset determines the instant. It does not reconcile the offset against the accompanying IANA timezone.
+- **Record-kind validation follow-up:** Accept only explicitly registered string kinds. Report other values as invalid records so they cannot interrupt reading subsequent valid records. The Node suite passed 41/41, including a mixed synthetic batch with three invalid kinds and a following valid result.
