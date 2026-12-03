@@ -99,3 +99,10 @@ No writes; no content of the private repository is stored here.
 - **Decision:** Require a non-empty session ID before recording acceptance. A missing or unreadable receipt leaves the outcome unknown and preserves the dispatch claim. This allows for the possibility that the provider created a session before the response was lost or corrupted.
 - **Evidence:** `npm test` passed 40/40 under Node 24, including invalid JSON, missing ID, whitespace-only ID and a repeated call that makes no second send. All dispatch tests use simulated responses. `git diff --check` passed.
 - **Risk and review:** The shape of the receipt follows the experimental API contract used in PR #2. Compare it against a real response only in a separately authorized sandbox. Review the handling of uncertain outcomes and repeated dispatch IDs on the current follow-up head.
+
+## 2026-12-03 — Publish complete dispatch claims
+
+- **Context:** The ledger previously created the claim file before writing its contents. A concurrent reader or interrupted writer could leave another invocation unable to parse the claim.
+- **Decision:** Write a complete claim to a private temporary file and publish it exclusively using a hard link in the same directory. The final filename remains the ownership boundary. Incomplete claims from earlier versions remain occupied and are reported as unknown. Neither outcome permits a repeat send.
+- **Evidence:** The Node suite passed 41/41. Eight independent processes compete for the same ID. Exactly one claims it and the others read a complete record. A separate test checks that a partial legacy record stays occupied. All dispatch tests use simulated responses. Git diff whitespace checks passed.
+- **Assumptions and review:** The ledger uses a local filesystem with hard-link support. A process killed before temporary-file cleanup can leave an unused temporary file. The change addresses process races and interruption. Crash durability after power loss was not verified. Review claim ownership and failure handling on the follow-up head.

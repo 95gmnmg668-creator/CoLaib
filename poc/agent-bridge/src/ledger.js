@@ -5,12 +5,11 @@
 // the process dies between the call and the update, the entry stays "requested" and is never
 // retried automatically; CoLaib shows it as "unknown" and leaves the decision to a person.
 //
-// One file per dispatch id in a ledger directory. A claim creates that file with O_CREAT|O_EXCL
-// ("wx"), which the operating system makes atomic across processes: of two concurrent claims for the
-// same id exactly one succeeds. Entries for different ids never share a file, so a stale instance
-// cannot overwrite another id. Only the claiming instance updates its entry afterwards.
+// Publish each complete claim using an exclusive hard link in the ledger directory. Competing
+// processes can read the winning entry immediately, and only the owner can update it.
 
-import { mkdirSync, openSync, writeSync, closeSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, linkSync, readFileSync, unlinkSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 
 export class Ledger {
@@ -26,23 +25,31 @@ export class Ledger {
   }
 
   get(id) {
-    const path = this.file(id);
-    return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined;
+    try {
+      return JSON.parse(readFileSync(this.file(id), 'utf8'));
+    } catch (error) {
+      if (error.code === 'ENOENT') return undefined;
+      // Older versions could leave a partial claim on interruption. The ID remains occupied.
+      if (error instanceof SyntaxError) {
+        return { state: 'unknown', error: 'Unreadable dispatch claim' };
+      }
+      throw error;
+    }
   }
 
   // Returns false when the id was already claimed by anyone (any state): the caller must not send.
   claim(id, data) {
-    let fd;
+    const path = this.file(id);
+    const temporary = `${path}.${randomUUID()}.tmp`;
+    const entry = { ...data, state: 'requested', requestedAt: new Date().toISOString() };
+    writeFileSync(temporary, `${JSON.stringify(entry, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
     try {
-      fd = openSync(this.file(id), 'wx');
+      linkSync(temporary, path);
     } catch (error) {
       if (error.code === 'EEXIST') return false;
       throw error;
-    }
-    try {
-      writeSync(fd, `${JSON.stringify({ ...data, state: 'requested', requestedAt: new Date().toISOString() }, null, 2)}\n`);
     } finally {
-      closeSync(fd);
+      unlinkSync(temporary);
     }
     this.owned.add(id);
     return true;
@@ -52,7 +59,7 @@ export class Ledger {
     if (!this.owned.has(id)) throw new Error(`ledger entry ${id} is not owned by this instance`);
     const next = { ...this.get(id), ...patch, updatedAt: new Date().toISOString() };
     const tmp = `${this.file(id)}.${process.pid}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`);
+    writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
     renameSync(tmp, this.file(id));
   }
 }

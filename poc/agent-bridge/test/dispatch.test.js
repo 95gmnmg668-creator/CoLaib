@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { dispatchClaude, dispatchCodex } from '../src/dispatch.js';
@@ -135,7 +135,11 @@ test('ledger claims are exclusive across instances sharing a directory, and neve
 test('ledger claim is exclusive across processes', async () => {
   const { spawn } = await import('node:child_process');
   const dir = join(mkdtempSync(join(tmpdir(), 'colaib-')), 'ledger');
-  const script = `import('${new URL('../src/ledger.js', import.meta.url).href}').then(({ Ledger }) => process.stdout.write(String(new Ledger(process.argv[1]).claim('race-1', {}))))`;
+  const script = `import('${new URL('../src/ledger.js', import.meta.url).href}').then(({ Ledger }) => {
+    const ledger = new Ledger(process.argv[1]);
+    const won = ledger.claim('race-1', {});
+    process.stdout.write(won ? 'true' : ledger.get('race-1')?.state);
+  })`;
   const run = () => new Promise((resolve) => {
     const child = spawn(process.execPath, ['-e', script, dir]);
     let out = '';
@@ -144,5 +148,12 @@ test('ledger claim is exclusive across processes', async () => {
   });
   const results = await Promise.all(Array.from({ length: 8 }, run));
   assert.equal(results.filter((r) => r === 'true').length, 1);
-  assert.equal(results.filter((r) => r === 'false').length, 7);
+  assert.equal(results.filter((r) => r === 'requested').length, 7);
+});
+
+test('an incomplete legacy claim stays occupied and is readable as unknown', () => {
+  const ledger = tmpLedger();
+  writeFileSync(ledger.file('interrupted'), '{"state":');
+  assert.equal(ledger.claim('interrupted', {}), false);
+  assert.equal(ledger.get('interrupted').state, 'unknown');
 });
