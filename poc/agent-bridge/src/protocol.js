@@ -43,6 +43,15 @@ const REQUIRED = Object.freeze({
 // ISO 8601 with an explicit offset or Z. A local time without offset is ambiguous and rejected.
 const ZONED_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
+function isZonedTime(value) {
+  if (typeof value !== 'string' || !ZONED_TIME_RE.test(value) || !Number.isFinite(Date.parse(value))) {
+    return false;
+  }
+  const date = value.slice(0, 10);
+  // Date.parse can roll a day that does not exist into the next month.
+  return new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
+}
+
 export function isValidTimeZone(zone) {
   if (typeof zone !== 'string' || !zone.includes('/')) return zone === 'UTC';
   try {
@@ -56,14 +65,14 @@ export function isValidTimeZone(zone) {
 function commandErrors(record) {
   const errors = [];
   if (!COMMAND_TYPES.includes(record.type)) errors.push(`command.type must be one of ${COMMAND_TYPES.join('|')}`);
-  if (!ZONED_TIME_RE.test(record.issuedAt ?? '')) errors.push('command.issuedAt must be ISO 8601 with offset');
-  if (record.expiresAt !== undefined && !ZONED_TIME_RE.test(record.expiresAt)) errors.push('command.expiresAt must be ISO 8601 with offset');
+  if (!isZonedTime(record.issuedAt)) errors.push('command.issuedAt must be a valid ISO 8601 date and time with an explicit offset');
+  if (record.expiresAt !== undefined && !isZonedTime(record.expiresAt)) errors.push('command.expiresAt must be a valid ISO 8601 date and time with an explicit offset');
   if (record.type === 'answer' && (!record.answers || typeof record.text !== 'string')) {
     errors.push('answer needs answers (human action id) and text');
   }
   if (record.type === 'start' && !record.package) errors.push('start needs package');
   if (record.type === 'deadline') {
-    if (!ZONED_TIME_RE.test(record.deadline ?? '')) errors.push('deadline must be ISO 8601 with an explicit offset');
+    if (!isZonedTime(record.deadline)) errors.push('command.deadline must be a valid ISO 8601 date and time with an explicit offset');
     if (!isValidTimeZone(record.timezone)) errors.push('deadline needs a valid IANA timezone (e.g. Europe/Amsterdam)');
   }
   return errors;
