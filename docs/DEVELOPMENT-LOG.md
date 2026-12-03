@@ -52,3 +52,10 @@ For subsequent entries record PR/head, functional change, rationale, assumptions
 - **Dependencies:** Playwright (Apache-2.0) and axe-core (MPL-2.0) are development dependencies installed from npm. The prototype still serves plain HTML, CSS and JavaScript with no runtime packages. The suite needs Chromium with Document Picture-in-Picture.
 - **Evidence:** Fresh `npm ci` and `COLAIB_CHROMIUM=/usr/bin/chromium npm --prefix tests/prototype test` passed on Linux Chromium 156. npm audit reported zero known vulnerabilities at the time of the check. The test checks the acknowledgement text and retained focus, together with the independent action and blocker. `git diff --check` passed.
 - **Review:** Review the assertions as well as the implementation. The simulated API failures and Chromium checks leave macOS Spaces, actual browser zoom and real assistive-technology announcements open.
+
+## 2026-12-03 — Run prototype checks on pull requests
+
+- **Context:** The browser suite in [PR #7](https://github.com/95gmnmg668-creator/CoLaib/pull/7) was only exercised locally. The engineering agreement requires applicable CI on the current head before merging implementation.
+- **Decision:** Run the suite in an Ubuntu GitHub-hosted pull-request job with Node 24, a loopback-only server, read-only repository access, pinned action commits and a ten-minute job timeout. The job requires no secrets or external project data.
+- **Evidence:** The suite passed locally against the pinned Playwright Chromium 151 binary. The workflow parsed as YAML. The hosted runner result must be checked on the current PR head.
+- **Risk:** The hosted runner's OS dependencies and browser availability can differ from local Linux. Automated checks still leave the macOS and assistive-technology validation in the preceding entries open.
