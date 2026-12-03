@@ -48,6 +48,29 @@ test('claude live: network error and 5xx become "unknown" and are not retried; 4
   assert.equal(four.state, 'failed');
 });
 
+test('claude treats an unreadable or incomplete success response as unknown without retrying', async () => {
+  const cases = [
+    new Response('not json', { status: 200 }),
+    response(200, {}),
+    response(200, { claude_code_session_id: ' ' }),
+  ];
+  for (const result of cases) {
+    const ledger = tmpLedger();
+    let sends = 0;
+    const options = {
+      routineId: routine, token: 't', text: 'go', dispatchId: 'd-unknown-receipt', ledger,
+      dryRun: false, fetchImpl: async () => { sends += 1; return result; },
+    };
+    const first = await dispatchClaude(options);
+    assert.equal(first.state, 'unknown');
+    assert.equal(first.entry.state, 'unknown');
+    const retry = await dispatchClaude(options);
+    assert.equal(retry.duplicate, true);
+    assert.equal(retry.entry.state, 'unknown');
+    assert.equal(sends, 1);
+  }
+});
+
 test('claude rejects malformed routine and dispatch ids', async () => {
   await assert.rejects(dispatchClaude({ routineId: 'x', text: 'go', dispatchId: 'd-6', ledger: tmpLedger() }), /trig_/);
   await assert.rejects(dispatchClaude({ routineId: routine, text: 'go', dispatchId: 'A B', ledger: tmpLedger() }), /dispatchId/);
