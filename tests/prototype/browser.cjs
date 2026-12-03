@@ -29,6 +29,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.deepEqual(result, { reflow: true, violations: [] });
     }
     await audit();
+    assert.equal(await page.locator('#result-label').textContent(), 'Nieuw resultaat');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
     await page.keyboard.press('Enter');
@@ -44,17 +45,20 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       return {
         focused: doc.activeElement === button,
         disabled: button.getAttribute('aria-disabled'),
+        label: doc.querySelector('#result-label').textContent,
         announcement: doc.querySelector('#ack-status').textContent
       };
     });
     assert.deepEqual(floatingState, {
       focused: true,
       disabled: 'true',
+      label: 'Gezien resultaat',
       announcement: 'Gezien; geen goedkeuring gegeven.'
     });
     await page.evaluate(() => documentPictureInPicture.window.document.querySelector('#return').click());
     await page.waitForFunction(() => document.activeElement.id === 'float' && !!document.querySelector('#cockpit'));
     assert.equal(await page.locator('#ack').getAttribute('aria-disabled'), 'true');
+    assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
     assert.equal(await page.getByRole('heading', { name: 'Actie · Ontwerp beoordelen' }).count(), 1);
     assert.equal(await page.getByRole("heading", { name: "Blokkade · Testomgeving onbereikbaar" }).count(), 1);
     await page.keyboard.press('Enter');
@@ -65,6 +69,31 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.waitForFunction(() => !!documentPictureInPicture.window);
     await page.evaluate(() => documentPictureInPicture.window.close());
     await page.waitForFunction(() => document.activeElement.id === 'float' && !!document.querySelector('#cockpit'));
+    await page.reload();
+    assert.equal(await page.locator('#result-label').textContent(), 'Nieuw resultaat');
+    assert.equal(await page.locator('#ack').isEnabled(), true);
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#action details').getAttribute('open'), '');
+    await page.keyboard.press('Tab');
+    const acknowledgeFocus = await page.evaluate(() => {
+      const active = document.activeElement;
+      const bounds = active.getBoundingClientRect();
+      return {
+        id: active.id,
+        visible: bounds.top >= 0 && bounds.bottom <= innerHeight,
+        outlined: getComputedStyle(active).outlineStyle !== 'none',
+      };
+    });
+    assert.deepEqual(acknowledgeFocus, { id: 'ack', visible: true, outlined: true });
+    await page.keyboard.press('Space');
+    assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'ack');
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
     assert.deepEqual(errors, []);
     for (const [mode, message] of [
       ['unsupported', /niet ondersteund/],
@@ -85,7 +114,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.equal(await fallback.locator('#float').isEnabled(), true);
       await fallback.close();
     }
-    console.log('Passed: narrow reflow, axe main/PiP, keyboard open, PiP focus/style, acknowledgement, return/reopen/native close, fallback and rejection.');
+    console.log('Passed: narrow reflow, axe main/PiP, keyboard navigation and activation, PiP focus/style, acknowledgement, return/reopen/native close, fallback and rejection.');
   } finally {
     await browser.close();
   }
