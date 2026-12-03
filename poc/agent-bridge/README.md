@@ -20,3 +20,13 @@ GITHUB_TOKEN=... node src/cli.js codex --repo owner/name --pr 7 --head <sha> --i
 ```
 
 Behind a proxy, Node needs `NODE_USE_ENV_PROXY=1`.
+
+Command channel (answer, stop, start, resume, deadline) and acknowledgements:
+`src/commands.js` (CoLaib side), `src/inbox.js` (agent side, called at each checkpoint).
+
+```sh
+node scripts/demo-e2e.js        # simulated end-to-end exchange, synthetic data
+node src/cli.js command --agent claude --type deadline \
+  --deadline 2026-12-04T18:00:00+01:00 --timezone Europe/Amsterdam   # dry-run
+node src/cli.js status --repo owner/name --issue N                  # read a test channel
+```

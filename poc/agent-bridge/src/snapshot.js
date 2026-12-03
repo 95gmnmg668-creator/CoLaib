@@ -2,7 +2,8 @@
 // Native CoLaib records (protocol.js) and records derived from a legacy workflow are merged;
 // every item keeps its source link and observed time.
 
-import { parseRecords, foldRecords } from './protocol.js';
+import { parseRecords } from './protocol.js';
+import { snapshotFromRecords } from './view.js';
 import { codexReviewExecution, reviewResult, ownerActionsFromStatus, ownerSection } from './adapters/legacy-github.js';
 
 export async function snapshot(github, { repo, statusIssue, ownerNames = ['owner'], maxPulls = 10 }) {
@@ -41,17 +42,5 @@ export async function snapshot(github, { repo, statusIssue, ownerNames = ['owner
     if (derived) records.push(derived);
   }
 
-  const folded = foldRecords(records);
-  const by = (kind) => folded.filter((r) => r.kind === kind);
-  return {
-    repo,
-    observedAt,
-    live: false, // a snapshot is always "last observed", never live
-    humanActions: by('human_action').filter((r) => r.state === 'open'),
-    results: by('result').filter((r) => r.state === 'new'),
-    blockers: by('blocker').filter((r) => r.state === 'open'),
-    executions: by('execution'),
-    invalid,
-    stats: { ...github.stats },
-  };
+  return { repo, ...snapshotFromRecords(records, { now: new Date(observedAt) }), invalid, stats: { ...github.stats } };
 }

@@ -11,6 +11,11 @@
 //   blocker       open -> resolved          (may or may not need a human)
 //   execution     requested -> accepted -> running -> completed | failed | cancelled | unknown
 // Execution state is a separate dimension and never implies a human action, result or blocker.
+//
+// Two record kinds carry commands from a person (through CoLaib) to an agent:
+//   command       issued | withdrawn      type: answer | stop | start | resume | deadline
+//   ack           received | done | stopped | rejected   (written by the target agent)
+// An ack's id is the command id; the latest ack state wins.
 
 export const MARKER = 'colaib:v1';
 
@@ -19,7 +24,11 @@ export const STATES = Object.freeze({
   result: ['new', 'acknowledged'],
   blocker: ['open', 'resolved'],
   execution: ['requested', 'accepted', 'running', 'completed', 'failed', 'cancelled', 'unknown'],
+  command: ['issued', 'withdrawn'],
+  ack: ['received', 'done', 'stopped', 'rejected'],
 });
+
+export const COMMAND_TYPES = Object.freeze(['answer', 'stop', 'start', 'resume', 'deadline']);
 
 const REQUIRED = Object.freeze({
   // AGENTS.md: every human action states what, why, where and what happens next.
@@ -27,7 +36,38 @@ const REQUIRED = Object.freeze({
   result: ['id', 'what'],
   blocker: ['id', 'what'],
   execution: ['id', 'agent'],
+  command: ['id', 'agent', 'type', 'issuedAt'],
+  ack: ['id', 'agent'],
 });
+
+// ISO 8601 with an explicit offset or Z. A local time without offset is ambiguous and rejected.
+const ZONED_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+export function isValidTimeZone(zone) {
+  if (typeof zone !== 'string' || !zone.includes('/')) return zone === 'UTC';
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function commandErrors(record) {
+  const errors = [];
+  if (!COMMAND_TYPES.includes(record.type)) errors.push(`command.type must be one of ${COMMAND_TYPES.join('|')}`);
+  if (!ZONED_TIME_RE.test(record.issuedAt ?? '')) errors.push('command.issuedAt must be ISO 8601 with offset');
+  if (record.expiresAt !== undefined && !ZONED_TIME_RE.test(record.expiresAt)) errors.push('command.expiresAt must be ISO 8601 with offset');
+  if (record.type === 'answer' && (!record.answers || typeof record.text !== 'string')) {
+    errors.push('answer needs answers (human action id) and text');
+  }
+  if (record.type === 'start' && !record.package) errors.push('start needs package');
+  if (record.type === 'deadline') {
+    if (!ZONED_TIME_RE.test(record.deadline ?? '')) errors.push('deadline must be ISO 8601 with an explicit offset');
+    if (!isValidTimeZone(record.timezone)) errors.push('deadline needs a valid IANA timezone (e.g. Europe/Amsterdam)');
+  }
+  return errors;
+}
 
 const RECORD_RE = /<!--\s*colaib:v1\s+(\{[\s\S]*?\})\s*-->/g;
 
@@ -46,6 +86,7 @@ export function validateRecord(record) {
   if (!states.includes(record.state)) {
     errors.push(`${record.kind}.state must be one of ${states.join('|')}`);
   }
+  if (record.kind === 'command') errors.push(...commandErrors(record));
   if (record.related !== undefined && !Array.isArray(record.related)) {
     errors.push('related must be an array of record ids');
   }

@@ -5,6 +5,9 @@
 //   node src/cli.js claude --routine trig_... --id <dispatch-id> --text "..." [--live]
 //   node src/cli.js codex --repo owner/name --pr N --head <sha> --id <dispatch-id> [--live --allow-write owner/name]
 //
+//   node src/cli.js command --repo owner/name --issue N --agent claude --type stop [--live --allow-write owner/name]
+//   node src/cli.js status  --repo owner/name --issue N           (command + attention status of a test channel)
+//
 // Secrets come only from the environment: GITHUB_TOKEN, COLAIB_ROUTINE_TOKEN.
 
 import { parseArgs } from 'node:util';
@@ -12,6 +15,9 @@ import { GitHub } from './github.js';
 import { Ledger } from './ledger.js';
 import { snapshot } from './snapshot.js';
 import { dispatchClaude, dispatchCodex } from './dispatch.js';
+import { GitHubChannel } from './github-channel.js';
+import { issueCommand } from './commands.js';
+import { snapshotFromRecords } from './view.js';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -23,6 +29,13 @@ const { positionals, values } = parseArgs({
     id: { type: 'string' },
     text: { type: 'string' },
     pr: { type: 'string' },
+    issue: { type: 'string' },
+    agent: { type: 'string' },
+    type: { type: 'string' },
+    answers: { type: 'string' },
+    package: { type: 'string' },
+    deadline: { type: 'string' },
+    timezone: { type: 'string' },
     head: { type: 'string' },
     note: { type: 'string' },
     live: { type: 'boolean', default: false },
@@ -64,8 +77,18 @@ try {
         dryRun: !values.live,
       }),
     );
+  } else if (command === 'command') {
+    const allow = values['allow-write'];
+    const github = new GitHub({ token: process.env.GITHUB_TOKEN, allowWrite: values.live && allow.length > 0, writeAllowlist: allow });
+    const fields = Object.fromEntries(['answers', 'text', 'package', 'deadline', 'timezone'].filter((k) => values[k] !== undefined).map((k) => [k, values[k]]));
+    const { record, text } = issueCommand({ agent: values.agent, type: values.type, ...fields });
+    if (!values.live) print({ dryRun: true, record, body: text });
+    else print({ record, comment: (await new GitHubChannel(github, values.repo, Number(values.issue)).post(text)).html_url });
+  } else if (command === 'status') {
+    const github = new GitHub({ token: process.env.GITHUB_TOKEN });
+    print(snapshotFromRecords(await new GitHubChannel(github, values.repo, Number(values.issue)).records()));
   } else {
-    process.stderr.write('usage: cli.js snapshot|claude|codex [options] (see header of src/cli.js)\n');
+    process.stderr.write('usage: cli.js snapshot|claude|codex|command|status [options] (see header of src/cli.js)\n');
     process.exitCode = 2;
   }
 } catch (error) {
