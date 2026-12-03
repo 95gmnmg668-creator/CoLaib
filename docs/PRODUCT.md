@@ -14,3 +14,6 @@ GitHub issues, pull requests, workflows and webhooks may provide a shared coordi
 
 ## Scope and process
 Design first, validate the mini experience with the owner, then select architecture. Keep the MVP small. Do not expose private project data or credentials in the public repository. No production agent control has been validated yet.
+
+## Attention model and project working agreements
+The three primary independent signals are human actions, new results and blockers. A human action is work that requires personal intervention because agents cannot or are not authorized to perform it. Project working agreements should define autonomy, approval gates, validation responsibilities and escalation criteria so agents know when to request human attention. Actions remain open until resolved; new results remain new until acknowledged; blockers remain until their cause is resolved. A blocker need not require human intervention, and a human action need not block progress. Each action explains what, why, where and what happens next. Routine activity should remain quiet. The exact configuration interface and enforcement mechanism are not yet designed.
