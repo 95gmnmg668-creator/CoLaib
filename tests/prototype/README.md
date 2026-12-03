@@ -17,7 +17,7 @@ To use Playwright's Chromium, run `npm exec --prefix tests/prototype -- playwrig
 
 The checks exercise focus, both in-page close paths, browser-side close, independent attention signals, horizontal reflow and WCAG-tagged axe rules. macOS Spaces, browser zoom and screen-reader announcements need manual validation.
 
-The separate Firefox check exercises the normal window when Document Picture-in-Picture is unavailable. After starting the prototype and installing the development dependencies, run:
+The separate Firefox check exercises the floating window when available and verifies recovery when it cannot open. It also checks the normal window. After starting the prototype and installing the development dependencies, run:
 
 ```sh
 npm exec --prefix tests/prototype -- playwright install firefox

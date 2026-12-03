@@ -11,12 +11,24 @@ async function main() {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(prototypeUrl);
-    assert.equal(await page.evaluate(() => typeof window.documentPictureInPicture), 'undefined');
+    const canRequestWindow = await page.evaluate(() =>
+      typeof window.documentPictureInPicture?.requestWindow === 'function');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
     await page.keyboard.press('Enter');
-    assert.match(await page.locator('#float-status').textContent(), /niet ondersteund/);
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
+    await page.waitForFunction(() => document.querySelector('#float-status').textContent !== '');
+    const windowStatus = await page.locator('#float-status').textContent();
+    if (windowStatus === 'CoLaib staat in het zwevende venster.') {
+      assert.equal(canRequestWindow, true);
+      await page.waitForFunction(() => documentPictureInPicture.window?.document.styleSheets.length > 0);
+      assert.equal(await page.evaluate(() => documentPictureInPicture.window.document.activeElement.id), 'return');
+      await page.evaluate(() => documentPictureInPicture.window.document.querySelector('#return').click());
+      await page.waitForFunction(() => !documentPictureInPicture.window);
+    } else {
+      assert.match(windowStatus, canRequestWindow ? /kon niet worden geopend|opmaak.*kon niet laden/ : /niet ondersteund/);
+    }
+    await page.waitForFunction(() => document.activeElement.id === 'float' && !!document.querySelector('#cockpit'));
+    console.log(`Firefox ${browser.version()} window status: ${windowStatus}`);
 
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
@@ -34,7 +46,7 @@ async function main() {
     })).violations.map(({ id }) => id));
     assert.deepEqual(violations, []);
     assert.deepEqual(errors, []);
-    console.log(`Firefox ${browser.version()}: unsupported API, keyboard operation, narrow reflow and axe passed.`);
+    console.log(`Firefox ${browser.version()}: floating window or fallback, keyboard operation, narrow reflow and axe passed.`);
   } finally {
     await browser.close();
   }
