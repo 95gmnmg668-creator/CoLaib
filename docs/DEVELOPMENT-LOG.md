@@ -44,3 +44,11 @@ For subsequent entries record PR/head, functional change, rationale, assumptions
 - **Decision:** Give the blocker its own card beside the action and result, show Atlas's reported status with its observation time, and describe Nova's last signal separately from its unknown current status. The sample explains where to review the design and what follows the owner's decision. Source navigation and full-view design remain open because the fictitious dossier has no actual destination.
 - **Evidence:** Re-ran the Linux Chromium checks above. After acknowledgement and return to the main window, the Atlas action and Nova blocker both remained visible. axe-core again found zero violations for the configured tags on both windows. `git diff --check` passed.
 - **Review:** Check whether the labels and placement make the three signals distinguishable and whether the synthetic last signal can be mistaken for live execution. Validate the order and fit in the compact window with the owner.
+
+## 2026-12-03 — Reproduce the compact-window browser checks
+
+- **Context:** The checks reported on [PR #5](https://github.com/95gmnmg668-creator/CoLaib/pull/5) and [PR #6](https://github.com/95gmnmg668-creator/CoLaib/pull/6) were originally run using a scratch script.
+- **Decision:** Add the repeatable checks under `tests/prototype`, outside the served directory, with pinned Node development dependencies and no frontend build changes. Cover focus on acknowledgement, the opener's close control and the native close path separately.
+- **Dependencies:** Playwright and axe-core are Apache-2.0 development dependencies distributed via npm. The prototype still serves plain HTML, CSS and JavaScript with no runtime packages. The suite needs Chromium with Document Picture-in-Picture.
+- **Evidence:** Fresh `npm ci` and `COLAIB_CHROMIUM=/usr/bin/chromium npm --prefix tests/prototype test` passed on Linux Chromium 156. The test checks the acknowledgement text and retained focus, together with the independent action and blocker. `git diff --check` passed.
+- **Review:** Review the assertions as well as the implementation. The simulated API failures and Chromium checks leave macOS Spaces, actual browser zoom and real assistive-technology announcements open.
