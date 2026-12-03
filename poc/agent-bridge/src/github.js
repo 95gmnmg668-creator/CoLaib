@@ -4,12 +4,16 @@
 //   against the primary rate limit. This makes frequent read polling affordable.
 
 export class GitHub {
-  constructor({ token, fetchImpl = globalThis.fetch, allowWrite = false, writeAllowlist = [], apiBase = 'https://api.github.com' } = {}) {
+  constructor({
+    token, fetchImpl = globalThis.fetch, allowWrite = false, writeAllowlist = [],
+    apiBase = 'https://api.github.com', readTimeoutMs = 10_000,
+  } = {}) {
     this.token = token;
     this.fetch = fetchImpl;
     this.allowWrite = allowWrite;
     this.writeAllowlist = new Set(writeAllowlist.map((r) => r.toLowerCase()));
     this.apiBase = apiBase;
+    this.readTimeoutMs = readTimeoutMs;
     this.cache = new Map(); // path -> { etag, data }
     this.stats = { requests: 0, notModified: 0 };
   }
@@ -24,18 +28,26 @@ export class GitHub {
     const cached = this.cache.get(path);
     const headers = this.headers(cached?.etag ? { 'if-none-match': cached.etag } : {});
     this.stats.requests += 1;
-    const response = await this.fetch(`${this.apiBase}${path}`, { headers });
-    if (response.status === 304 && cached) {
-      this.stats.notModified += 1;
-      return { data: cached.data, changed: false, next: cached.next };
+    const signal = AbortSignal.timeout(this.readTimeoutMs);
+    try {
+      const response = await this.fetch(`${this.apiBase}${path}`, { headers, signal });
+      if (response.status === 304 && cached) {
+        this.stats.notModified += 1;
+        return { data: cached.data, changed: false, next: cached.next };
+      }
+      if (!response.ok) throw new Error(`GitHub GET ${path} failed: ${response.status}`);
+      const data = await response.json();
+      const etag = response.headers.get('etag');
+      const next = /<([^>]+)>;\s*rel="next"/.exec(response.headers.get('link') ?? '')?.[1];
+      if (etag) this.cache.set(path, { etag, data, next });
+      else this.cache.delete(path);
+      return { data, changed: true, next };
+    } catch (error) {
+      if (signal.aborted) {
+        throw new Error(`GitHub GET ${path} timed out after ${this.readTimeoutMs} ms`, { cause: error });
+      }
+      throw error;
     }
-    if (!response.ok) throw new Error(`GitHub GET ${path} failed: ${response.status}`);
-    const data = await response.json();
-    const etag = response.headers.get('etag');
-    const next = /<([^>]+)>;\s*rel="next"/.exec(response.headers.get('link') ?? '')?.[1];
-    if (etag) this.cache.set(path, { etag, data, next });
-    else this.cache.delete(path);
-    return { data, changed: true, next };
   }
 
   // Follows rel="next" links (bounded). Long-running coordination issues easily exceed one page;

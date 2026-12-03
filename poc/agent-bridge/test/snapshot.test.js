@@ -133,3 +133,27 @@ test('snapshot reports additional open PRs even when the first page is unchanged
   assert.ok(cached.stats.notModified > first.stats.notModified);
   assert.equal(baseFetch.calls.some(({ path }) => path.endsWith('&page=2')), false);
 });
+
+test('a stalled GitHub read reports a timeout and the next snapshot can succeed', async () => {
+  const fixtures = fakeFetch(routes());
+  let stalled = true;
+  const github = new GitHub({
+    readTimeoutMs: 20,
+    fetchImpl: (url, init) => {
+      if (!stalled) return fixtures(url, init);
+      return new Promise((_, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+      });
+    },
+  });
+  const keepAlive = setTimeout(() => {}, 1000);
+  try {
+    await assert.rejects(snapshot(github, { repo: 'example/demo' }), /GitHub GET .*timed out/);
+    stalled = false;
+    const recovered = await snapshot(github, { repo: 'example/demo' });
+    assert.equal(recovered.results.length, 1);
+    assert.deepEqual(recovered.openPulls, { scanned: 1, hasMore: false });
+  } finally {
+    clearTimeout(keepAlive);
+  }
+});
