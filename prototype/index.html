@@ -8,43 +8,46 @@
   <script src="app.js" defer></script>
 </head>
 <body>
-  <main id="cockpit">
+  <main>
     <header>
       <h1>CoLaib</h1>
       <button id="float" type="button">Zwevend venster</button>
     </header>
-    <p class="notice">Prototype · fictieve gegevens</p>
-    <section aria-labelledby="attention">
-      <h2 id="attention">Jouw aandacht</h2>
-      <article>
-        <h3>Ontwerp beoordelen</h3>
-        <p>Project Atlas · Bevestig de navigatie voordat de bouw begint.</p>
-        <details>
-          <summary>Wat gebeurt hierna?</summary>
-          <p>De agent kan de gekozen flow uitwerken. Deze actie blijft open.</p>
-        </details>
-      </article>
-      <article id="result">
-        <h3>Nieuw resultaat</h3>
-        <p>Project Nova · Zoekprototype beschikbaar.</p>
-        <button id="ack" type="button">Markeer als gezien</button>
-        <p id="ack-status" role="status" aria-live="polite"></p>
-      </article>
-    </section>
-    <section aria-labelledby="projects">
-      <h2 id="projects">Projecten</h2>
-      <article>
-        <h3>Atlas</h3>
-        <p>Wacht op ontwerpbesluit</p>
-        <small>Voorbeeldstatus · 10:15</small>
-      </article>
-      <article>
-        <h3>Nova</h3>
-        <p>Status onbekend · laatste signaal 09:00</p>
-        <p>Blokkade: testomgeving niet bereikbaar.</p>
-      </article>
-    </section>
-    <p id="float-status" role="status" aria-live="polite"></p>
+    <p id="float-status" role="status"></p>
+    <div id="cockpit">
+      <button id="return" type="button" hidden>Terug naar normaal venster</button>
+      <p class="notice">Prototype · fictieve gegevens</p>
+      <section aria-labelledby="attention">
+        <h2 id="attention">Jouw aandacht</h2>
+        <article>
+          <h3>Ontwerp beoordelen</h3>
+          <p>Project Atlas · Bevestig de navigatie voordat de bouw begint.</p>
+          <details>
+            <summary>Wat gebeurt hierna?</summary>
+            <p>De agent kan de gekozen flow uitwerken. Deze actie blijft open.</p>
+          </details>
+        </article>
+        <article id="result">
+          <h3>Nieuw resultaat</h3>
+          <p>Project Nova · Zoekprototype beschikbaar.</p>
+          <button id="ack" type="button">Markeer als gezien</button>
+          <p id="ack-status" role="status" aria-live="polite"></p>
+        </article>
+      </section>
+      <section aria-labelledby="projects">
+        <h2 id="projects">Projecten</h2>
+        <article>
+          <h3>Atlas</h3>
+          <p>Wacht op ontwerpbesluit</p>
+          <small>Voorbeeldstatus · 10:15</small>
+        </article>
+        <article>
+          <h3>Nova</h3>
+          <p>Status onbekend · laatste signaal 09:00</p>
+          <p>Blokkade: testomgeving niet bereikbaar.</p>
+        </article>
+      </section>
+    </div>
   </main>
 </body>
 </html>

@@ -1,75 +1,81 @@
 'use strict';
 
 const panel = document.querySelector('#cockpit');
+const main = panel.parentElement;
 const floatButton = document.querySelector('#float');
+const returnButton = document.querySelector('#return');
 const ack = document.querySelector('#ack');
+const openLabel = floatButton.textContent;
 const status = document.querySelector('#float-status');
 
 let floating = null;
 let opening = false;
-let priorFocus = null;
 
 ack.addEventListener('click', () => {
+  if (ack.getAttribute('aria-disabled') === 'true') return;
   panel.querySelector('#ack-status').textContent = 'Gezien; geen goedkeuring gegeven.';
-  ack.disabled = true;
+  ack.setAttribute('aria-disabled', 'true');
 });
 
 function returnToMainWindow() {
-  if (panel.ownerDocument !== document) {
-    document.body.append(panel);
-  }
+  main.append(panel);
+  returnButton.hidden = true;
   floating = null;
-  opening = false;
   floatButton.disabled = false;
-  if (priorFocus?.isConnected && typeof priorFocus.focus === 'function') {
-    priorFocus.focus();
-  } else {
-    floatButton.focus();
-  }
-  priorFocus = null;
+  floatButton.textContent = openLabel;
+  status.textContent = '';
+  floatButton.focus();
 }
 
+returnButton.addEventListener('click', () => floating?.close());
+
 floatButton.addEventListener('click', async () => {
+  if (floating) {
+    floating.close();
+    return;
+  }
+  if (opening) return;
   if (!window.isSecureContext || !window.documentPictureInPicture?.requestWindow) {
     status.textContent = 'Zwevend venster niet ondersteund. Gebruik het normale venster.';
     return;
   }
-  if (floating || opening) return;
 
   opening = true;
-  priorFocus = document.activeElement;
   floatButton.disabled = true;
-  let opened = null;
 
   try {
-    opened = await window.documentPictureInPicture.requestWindow({
+    floating = await window.documentPictureInPicture.requestWindow({
       width: 360,
       height: 420
     });
-    floating = opened;
+    const opened = floating;
     const doc = opened.document;
-    doc.documentElement.lang = 'nl';
-    doc.documentElement.dataset.floating = '';
+    doc.documentElement.lang = document.documentElement.lang;
     doc.title = 'CoLaib';
 
     const stylesheet = doc.createElement('link');
     stylesheet.rel = 'stylesheet';
-    stylesheet.href = new URL('style.css', document.baseURI).href;
+    stylesheet.href = document.querySelector('link[rel="stylesheet"]').href;
     doc.head.append(stylesheet);
 
     opened.addEventListener('pagehide', () => {
       if (floating === opened) returnToMainWindow();
     }, { once: true });
 
-    doc.body.append(panel);
-    opening = false;
-    status.textContent = '';
-    const focusTarget = panel.querySelector('summary, button:not([disabled]), a[href]');
-    focusTarget?.focus();
+    const floatingMain = doc.createElement('main');
+    floatingMain.append(panel);
+    doc.body.append(floatingMain);
+    returnButton.hidden = false;
+    floatButton.disabled = false;
+    floatButton.textContent = 'Zwevend venster sluiten';
+    status.textContent = 'CoLaib staat in het zwevende venster.';
+    returnButton.focus();
   } catch {
-    // If requestWindow succeeded but adoption failed, also close the orphaned window.
+    const opened = floating;
+    returnToMainWindow();
     if (opened && !opened.closed) opened.close();
-    if (floating === opened || !floating) returnToMainWindow();
     status.textContent = 'Zwevend venster kon niet worden geopend. Gebruik het normale venster.';
+  } finally {
+    opening = false;
   }
 });
