@@ -54,9 +54,25 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.waitForFunction(() => documentPictureInPicture.window?.document.styleSheets.length === 1);
     assert.equal(await page.locator('#float-status').textContent(), 'CoLaib staat in het zwevende venster.');
     await audit(true);
+    const floatingSource = await page.evaluate(() =>
+      documentPictureInPicture.window.document.querySelector('#action-source').href);
+    assert.equal(floatingSource, new URL('atlas-ontwerp.html', page.url()).href);
+    const [floatingSourcePage] = await Promise.all([
+      page.context().waitForEvent('page'),
+      page.evaluate(() => {
+        const floatingDocument = documentPictureInPicture.window.document;
+        floatingDocument.querySelector('#action details').open = true;
+        floatingDocument.querySelector('#action-source').click();
+      }),
+    ]);
+    await floatingSourcePage.getByRole('heading', { name: 'Ontwerpdossier Atlas' }).waitFor();
+    assert.equal(floatingSourcePage.url(), floatingSource);
+    assert.equal(await page.evaluate(() => Boolean(documentPictureInPicture.window)), true);
+    await floatingSourcePage.close();
     await checkTextScaling(true);
     const floatingState = await page.evaluate(() => {
       const doc = documentPictureInPicture.window.document;
+      doc.querySelector('#action details').open = false;
       const button = doc.querySelector('#ack');
       button.focus();
       button.click();
@@ -107,6 +123,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#action details').getAttribute('open'), '');
     await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
+    await page.keyboard.press('Tab');
     const acknowledgeFocus = await page.evaluate(() => {
       const active = document.activeElement;
       const bounds = active.getBoundingClientRect();
@@ -121,7 +139,17 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'ack');
     await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
+    await page.keyboard.press('Shift+Tab');
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
+    await page.keyboard.press('Tab');
+    const [openedSource] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.keyboard.press('Enter'),
+    ]);
+    await openedSource.getByRole('heading', { name: 'Ontwerpdossier Atlas' }).waitFor();
+    assert.equal(openedSource.url(), floatingSource);
+    await openedSource.close();
     assert.deepEqual(errors, []);
     for (const [mode, message] of [
       ['unsupported', /niet ondersteund/],

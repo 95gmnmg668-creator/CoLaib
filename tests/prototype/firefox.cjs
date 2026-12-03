@@ -30,6 +30,9 @@ async function main() {
         () => documentPictureInPicture.window?.document.activeElement?.id === 'return',
         null, { timeout: 5000 }
       );
+      const sourceHref = await page.evaluate(() =>
+        documentPictureInPicture.window.document.querySelector('#action-source').href);
+      assert.equal(sourceHref, new URL('atlas-ontwerp.html', page.url()).href);
       await page.evaluate(() => documentPictureInPicture.window.document.querySelector('#return').click());
       await page.waitForFunction(() => !documentPictureInPicture.window);
     } else {
@@ -41,6 +44,8 @@ async function main() {
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#action details').getAttribute('open'), '');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'ack');
     await page.keyboard.press('Space');
