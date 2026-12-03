@@ -100,3 +100,10 @@ No writes; no content of the private repository is stored here.
 - **Evidence:** The local baseline passed 39/39 using fictitious records and simulated responses. Git diff whitespace checks passed. The hosted result is tracked on the workflow PR's current head.
 - **Review:** This job verifies simulated behavior on Ubuntu. Live provider acknowledgements and sandbox controls still need separate validation.
 - **Composition check:** Started a detached worktree at the CI baseline `e71267e`. Applied only the `poc/agent-bridge` diffs against the PR #2 head from PR #11 (`c0c95be`, including #9), #12 (`eb72173`), #14 (`84414af`), #15 (`49a608f`) and #18 (`d687f6e`). The only code-tree conflict was concurrent insertion at the end of `test/snapshot.test.js`. Keeping both test groups resolved it without changing their assertions. The local combined suite passed 47/47 and the staged whitespace check passed. The rehearsal is local. The remote PR branches retain their individual review histories and the shared evidence log must still be reconciled if changes are integrated.
+
+## 2026-12-03 — Verify the source of connector review status
+
+- **Context:** The legacy adapter derived review status from the summary marker in a PR comment. It did not also check which GitHub account authored the comment.
+- **Decision:** Accept review summaries only from the Codex connector login observed on CoLaib's PR #2. The check uses GitHub's author metadata and compares the case-insensitive login. A review request alone continues to show requested.
+- **Evidence:** The local Node suite passed 40/40. A regression test verifies that a non-connector comment does not produce a review result or replace an authentic result source. Tests use synthetic records. Git diff whitespace checks passed.
+- **Review:** This GitHub.com adapter assumes the observed connector login. A deployment with a different integration identity would need an explicitly verified mapping. The adapter does not authorize merges.

@@ -10,6 +10,7 @@
 // Every derived record carries `derived: true` and the source timestamp. CoLaib must present it as
 // "last observed at", never as live status.
 
+const CODEX_CONNECTOR_LOGIN = 'chatgpt-codex-connector[bot]';
 const CODEX_STATE_RE = /<!--\s*codex-review-state:v1\s+(\{[\s\S]*?\})\s*-->/;
 const CODEX_REQUEST_RE = /(^|\s)@codex review\b/i;
 
@@ -45,6 +46,7 @@ export function codexReviewExecution(pr, comments) {
   const lastRequest = sorted.filter((c) => CODEX_REQUEST_RE.test(c.body ?? '')).at(-1);
   let lastState = null;
   for (const comment of sorted) {
+    if (comment.user?.login?.toLowerCase() !== CODEX_CONNECTOR_LOGIN) continue;
     const match = CODEX_STATE_RE.exec(comment.body ?? '');
     if (!match) continue;
     try {

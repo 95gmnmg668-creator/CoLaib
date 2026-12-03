@@ -43,7 +43,7 @@ test('a new request after an old receipt is "requested" again', () => {
 
 test('unresolved findings are not a result; changes-requested label is a blocker, not a human action', () => {
   const pr = pull(7, SHA_NEW, ['review: wijzigingen']);
-  const exec = codexReviewExecution(pr, [comment(2, codexState(SHA_NEW, { findings: true, unresolved: true }), '2026-12-01T10:05:00Z')]);
+  const exec = codexReviewExecution(pr, [comment(2, codexState(SHA_NEW, { findings: true, unresolved: true }), '2026-12-01T10:05:00Z', 'chatgpt-codex-connector[bot]')]);
   const derived = reviewResult(pr, exec);
   assert.equal(derived.kind, 'blocker');
 });
@@ -86,4 +86,20 @@ test('review fix: an old "running" summary does not count for a newer request on
     comment(3, '@codex review', '2026-12-01T10:00:00Z'),
   ]);
   assert.equal(exec.state, 'requested');
+});
+
+test('only a connector-authored summary counts as review evidence', () => {
+  const pr = pull(7, SHA_NEW);
+  const request = comment(1, '@codex review', '2026-12-01T10:00:00Z');
+  const unrelated = comment(3, codexState(SHA_NEW), '2026-12-01T10:05:00Z', 'example-contributor');
+  const authentic = comment(2, codexState(SHA_NEW, { findings: true, unresolved: true }),
+    '2026-12-01T10:04:00Z', 'chatgpt-codex-connector[bot]');
+  assert.equal(codexReviewExecution(pr, [unrelated]), null);
+  const requested = codexReviewExecution(pr, [request, unrelated]);
+  assert.equal(requested.state, 'requested');
+  assert.equal(reviewResult(pr, requested), null);
+  const completed = codexReviewExecution(pr, [request, authentic, unrelated]);
+  assert.equal(completed.source.url, authentic.html_url);
+  assert.equal(completed.findings.unresolved, true);
+  assert.equal(reviewResult(pr, completed), null);
 });
