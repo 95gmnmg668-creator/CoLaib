@@ -134,3 +134,10 @@ The commit references below were checked against GitHub branches when this index
 | Research checks and input validation | [#20](https://github.com/95gmnmg668-creator/CoLaib/pull/20) `94f3ff8` based on #2. [#21](https://github.com/95gmnmg668-creator/CoLaib/pull/21) `9d42e71` and [#23](https://github.com/95gmnmg668-creator/CoLaib/pull/23) `b18fbd4` each based on #20 | Read-only review evidence and invalid record handling. Hosted tests passed [42/42 for #21](https://github.com/95gmnmg668-creator/CoLaib/actions/runs/47140495876) and [41/41 for #23](https://github.com/95gmnmg668-creator/CoLaib/actions/runs/47144552729) |
 
 For a whole-prototype assessment, start at the top of the prototype stack and compare its full diff against `main`. For a code review of an individual package, use its listed base and current head. Keep review findings and owner acceptance visible as separate decisions.
+
+## 2026-12-03 — Scope prototype CI to relevant pull-request changes
+
+- **Context:** The browser workflow could rerun for changes that touched only the research or review log. Both browser jobs install their browser dependencies on each run.
+- **Decision:** Trigger this workflow for changes to the prototype, its tests or the workflow itself. On the same PR, cancel an in-progress run when a newer relevant revision starts. Each PR keeps its own concurrency group.
+- **Verification:** This PR changes the workflow, so it remains eligible for both browser jobs. Git diff whitespace checks passed. GitHub evaluates paths against the PR diff, so a documentation commit on a branch that still changes the prototype can still rerun the workflow.
+- **Review:** GitHub reports a path-filtered workflow as skipped on unrelated PRs. If branch protection later requires an always-reported check, design that gate before requiring this workflow directly.

@@ -2,6 +2,14 @@ name: Prototype checks
 
 on:
   pull_request:
+    paths:
+      - 'prototype/**'
+      - 'tests/prototype/**'
+      - '.github/workflows/prototype.yml'
+
+concurrency:
+  group: prototype-checks-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
