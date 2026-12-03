@@ -28,5 +28,5 @@ Command channel (answer, stop, start, resume, deadline) and acknowledgements:
 node scripts/demo-e2e.js        # simulated end-to-end exchange, synthetic data
 node src/cli.js command --agent claude --type deadline \
   --deadline 2026-12-04T18:00:00+01:00 --timezone Europe/Amsterdam   # dry-run
-node src/cli.js status --repo owner/name --issue N                  # read a test channel
+node src/cli.js status --repo owner/name --issue N --ack-author claude=claude-bot   # read a test channel
 ```
