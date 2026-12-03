@@ -16,3 +16,12 @@
 - Report blockers separately from human actions. A blocker may be resolvable by an agent; a human action may be non-blocking. Link related records without conflating them.
 - Escalate unresolved blockers requiring human intervention as explicit human actions. Continue independent work where safe and permitted.
 - Notify on meaningful changes to human actions, new results and blockers, not routine activity. Never fabricate completion or live status.
+
+## Engineering quality and security — permanent working agreement
+- Prioritize correctness, security, privacy, readability and maintainability over speed. Keep solutions simple and avoid unnecessary complexity.
+- Never hardcode credentials or expose sensitive data in logs, test fixtures or public repositories. Apply least privilege and validate untrusted inputs.
+- Assess dependencies for security, licensing and maintenance. Test functionality, regressions, failure paths and relevant security boundaries.
+- Require independent review and passing applicable CI on the current head before merging implementation changes. Never bypass safeguards for speed or autonomy.
+- Report defects, uncertainty and verification gaps explicitly. Do not claim error-free code or successful verification without evidence.
+- Resolve safety- or reliability-critical findings before proceeding with affected work. Escalate only when human intervention is genuinely required.
+- Changes to agent permissions or working agreements must not silently weaken these quality and security safeguards.
