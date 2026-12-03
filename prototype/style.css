@@ -13,7 +13,7 @@ h2 { font-size: 13px; margin: 16px 0 6px; }
 h3 { font-size: 14px; margin: 0; }
 p { margin: 4px 0; }
 article { border: 1px solid #55565e; border-radius: 8px; padding: 10px; margin-bottom: 6px; }
-small, .notice { color: #c4c5cc; }
+.notice { color: #c4c5cc; }
 button, summary { cursor: pointer; }
 button {
   font: inherit;
