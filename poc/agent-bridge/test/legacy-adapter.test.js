@@ -103,3 +103,23 @@ test('only a connector-authored summary counts as review evidence', () => {
   assert.equal(completed.findings.unresolved, true);
   assert.equal(reviewResult(pr, completed), null);
 });
+
+test('a completed review needs an explicit false unresolved flag to yield a passed result', () => {
+  const pr = pull(7, SHA_NEW);
+  const at = '2026-12-01T10:05:00Z';
+  for (const body of [
+    codexState(SHA_NEW).replace(',"has_unresolved_findings":false', ''),
+    codexState(SHA_NEW, { unresolved: null }),
+    codexState(SHA_NEW, { unresolved: 0 }),
+  ]) {
+    const execution = codexReviewExecution(pr, [comment(2, body, at, 'chatgpt-codex-connector[bot]')]);
+    assert.equal(execution.state, 'completed');
+    assert.equal(execution.findings.unresolved, null);
+    assert.equal(reviewResult(pr, execution), null);
+  }
+  const confirmed = codexReviewExecution(pr, [
+    comment(2, codexState(SHA_NEW), at, 'chatgpt-codex-connector[bot]'),
+  ]);
+  assert.equal(confirmed.findings.unresolved, false);
+  assert.equal(reviewResult(pr, confirmed).kind, 'result');
+});
