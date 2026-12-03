@@ -72,6 +72,28 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.reload();
     assert.equal(await page.locator('#result-label').textContent(), 'Nieuw resultaat');
     assert.equal(await page.locator('#ack').isEnabled(), true);
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#action details').getAttribute('open'), '');
+    await page.keyboard.press('Tab');
+    const acknowledgeFocus = await page.evaluate(() => {
+      const active = document.activeElement;
+      const bounds = active.getBoundingClientRect();
+      return {
+        id: active.id,
+        visible: bounds.top >= 0 && bounds.bottom <= innerHeight,
+        outlined: getComputedStyle(active).outlineStyle !== 'none',
+      };
+    });
+    assert.deepEqual(acknowledgeFocus, { id: 'ack', visible: true, outlined: true });
+    await page.keyboard.press('Space');
+    assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'ack');
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
     assert.deepEqual(errors, []);
     for (const [mode, message] of [
       ['unsupported', /niet ondersteund/],
@@ -92,7 +114,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.equal(await fallback.locator('#float').isEnabled(), true);
       await fallback.close();
     }
-    console.log('Passed: narrow reflow, axe main/PiP, keyboard open, PiP focus/style, acknowledgement, return/reopen/native close, fallback and rejection.');
+    console.log('Passed: narrow reflow, axe main/PiP, keyboard navigation and activation, PiP focus/style, acknowledgement, return/reopen/native close, fallback and rejection.');
   } finally {
     await browser.close();
   }
