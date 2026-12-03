@@ -25,9 +25,6 @@ jobs:
           node-version: '24'
       - run: npm ci --prefix tests/prototype
       - run: npm exec --prefix tests/prototype -- playwright install --with-deps ${{ matrix.browser }}
-      - name: Install a window manager for Firefox
-        if: matrix.browser == 'firefox'
-        run: sudo apt-get install -y --no-install-recommends openbox x11-utils
       - name: Run browser and accessibility checks
         shell: bash
         run: |
@@ -36,13 +33,7 @@ jobs:
           trap 'kill "$server_pid"' EXIT
           curl --retry 5 --retry-connrefused --retry-delay 1 --max-time 2 --fail --silent --show-error --output /dev/null http://localhost:3000/
           if [[ "${{ matrix.browser }}" == "firefox" ]]; then
-            xvfb-run -a bash -e -c '
-              openbox &
-              wm_pid=$!
-              trap "kill $wm_pid" EXIT
-              timeout 10 bash -c "until xprop -root _NET_SUPPORTING_WM_CHECK | grep -q WINDOW; do sleep 0.1; done"
-              COLAIB_FIREFOX_HEADED=1 npm --prefix tests/prototype run test:firefox
-            '
+            npm --prefix tests/prototype run test:firefox
           else
             npm --prefix tests/prototype run test
           fi

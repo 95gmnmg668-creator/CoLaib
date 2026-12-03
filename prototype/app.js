@@ -77,11 +77,6 @@ floatButton.addEventListener('click', async () => {
     floatButton.textContent = 'Zwevend venster sluiten';
     status.textContent = 'CoLaib staat in het zwevende venster.';
     returnButton.focus();
-    if (doc.activeElement !== returnButton) {
-      opened.addEventListener('focus', () => {
-        if (floating === opened && doc.activeElement === doc.body) returnButton.focus();
-      }, { once: true });
-    }
   } catch {
     const opened = floating;
     returnToMainWindow();

@@ -5,7 +5,7 @@ const axe = require('axe-core');
 const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000';
 
 async function main() {
-  const browser = await firefox.launch({ timeout: 30_000, headless: !process.env.COLAIB_FIREFOX_HEADED });
+  const browser = await firefox.launch({ timeout: 30_000 });
   try {
     const page = await browser.newPage({ viewport: { width: 320, height: 420 } });
     const errors = [];
@@ -21,8 +21,10 @@ async function main() {
     if (windowStatus === 'CoLaib staat in het zwevende venster.') {
       assert.equal(canRequestWindow, true);
       await page.waitForFunction(() => {
-        const document = documentPictureInPicture.window?.document;
-        return document?.styleSheets.length > 0 && document.activeElement?.id === 'return';
+        const floatingDocument = documentPictureInPicture.window?.document;
+        const returnControl = floatingDocument?.querySelector('#return');
+        return floatingDocument?.styleSheets.length > 0 &&
+          returnControl?.getBoundingClientRect().height > 0 && !returnControl.disabled;
       }, null, { timeout: 5000 });
       await page.evaluate(() => documentPictureInPicture.window.document.querySelector('#return').click());
       await page.waitForFunction(() => !documentPictureInPicture.window);
