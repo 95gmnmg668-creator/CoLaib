@@ -92,3 +92,11 @@ No writes; no content of the private repository is stored here.
 
 - Firing a Claude routine through its API trigger and the routine acknowledging in a test channel.
 - A Codex task started by a mention in a sandbox repository writing a CoLaib acknowledgement.
+
+## 2026-12-03 — Run the research suite on pull requests
+
+- **Context:** The agent bridge tests only had local evidence. The prototype's browser workflow belongs to its separate branch and cannot verify research changes.
+- **Decision:** Add a GitHub-hosted Node 24 job for agent bridge changes. The test job uses the existing dependency-free simulation suite and needs neither secrets nor write access. Checkout credentials are not persisted.
+- **Evidence:** The local baseline passed 39/39 using fictitious records and simulated responses. Git diff whitespace checks passed. The hosted result is tracked on the workflow PR's current head.
+- **Review:** This job verifies simulated behavior on Ubuntu. Live provider acknowledgements and sandbox controls still need separate validation.
+- **Composition check:** Started a detached worktree at the CI baseline `e71267e`. Applied only the `poc/agent-bridge` diffs against the PR #2 head from PR #11 (`c0c95be`, including #9), #12 (`eb72173`), #14 (`84414af`), #15 (`49a608f`) and #18 (`d687f6e`). The only code-tree conflict was concurrent insertion at the end of `test/snapshot.test.js`. Keeping both test groups resolved it without changing their assertions. The local combined suite passed 47/47 and the staged whitespace check passed. The rehearsal is local. The remote PR branches retain their individual review histories and the shared evidence log must still be reconciled if changes are integrated.
