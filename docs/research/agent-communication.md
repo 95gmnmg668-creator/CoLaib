@@ -13,15 +13,18 @@ already exists?
 
 Use **GitHub as the shared mailbox**, with a small **record protocol inside ordinary comments**, and
 treat agents as **checkpoint readers**: they read and acknowledge commands at the start of a run and
-between work steps. Use the platforms' own start mechanisms only to **wake** an agent (Claude routine
-API trigger, `@codex` mention), never as the message channel itself. Show only what is evidenced by
-an acknowledgement; anything else is "requested", "not acknowledged", "stale" or "unknown".
+between work steps. Use the platforms' own mechanisms to **wake** an agent (Claude routine API trigger,
+`@codex` mention) and, for Claude, to queue a message into an existing cloud session
+(`claude -p --cloud`, AD-10). GitHub stays the record of what was asked and acknowledged. Show only what
+is evidenced by an acknowledgement; anything else is "requested", "not acknowledged", "stale" or
+"unknown".
 
 The existing reference workflow keeps running unchanged; CoLaib reads it through a read-only adapter.
 
-No existing open-source product reaches cloud routines or Codex in GitHub; they all host or attach to
-local sessions. CoLaib therefore builds only this thin layer and reuses first-party mechanisms and,
-optionally later, adapters (Claude Code Channels, WorkerDeck). See [oss-landscape.md](oss-landscape.md).
+No existing open-source product covers both cloud routines and Codex in GitHub. Kontor reaches Claude
+cloud sessions and routines, but not Codex or the GitHub layer; the others host or attach to local
+sessions. CoLaib therefore builds only this thin layer and reuses first-party mechanisms, with optional
+adapters later (Kontor, Claude Code Channels, WorkerDeck). See [oss-landscape.md](oss-landscape.md).
 
 ## Reference workflow (unchanged, read-only)
 
@@ -49,7 +52,7 @@ GitHub is already the coordination layer; the owner does not relay messages. CoL
 | Claude scheduled task, schedule | Cron or one-off | New session | Same | Same |
 | Claude task in a claude.ai project | Schedule | Can **continue an existing thread** | Gets the new message as a turn | Same |
 | Existing Claude cloud session (incl. a routine run) | — | Existing | A message can be **queued** into it with `claude -p --cloud <session-id>` (CLI signed in with claude.ai) | The CLI answers with the session URL; no status or cancel |
-| Claude interactive session | Human | Existing | Only when a person (or an in-session reminder) writes | Archive in the UI = cancelled |
+| Claude interactive session | Human | Existing | When a person writes, or a Channels MCP server pushes a message (preview, local only) | Archive in the UI = cancelled |
 | Codex in GitHub | `@codex review` / `@codex <task>` comment, or automatic review | New cloud task; follow-ups in the same thread keep context | No; a new mention starts a new task | 👀 while running (transient); for reviews the connector's summary comment shows `running` → `completed` with the reviewed SHA (verified on PR #2); no status for other tasks, no cancel API |
 
 Consequences: CoLaib can **queue** a message into an existing Claude cloud session through the Claude CLI,
