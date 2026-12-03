@@ -56,7 +56,7 @@ test('claude rejects malformed routine and dispatch ids', async () => {
 function codexRoutes({ sha = SHA_NEW, checks = [{ name: 'verify', status: 'completed', conclusion: 'success' }] } = {}) {
   return {
     'GET /repos/example/demo/pulls/7': pull(7, sha),
-    [`GET /repos/example/demo/commits/${sha}/check-runs?per_page=100`]: { check_runs: checks },
+    [`GET /repos/example/demo/commits/${sha}/check-runs?per_page=100`]: { total_count: checks.length, check_runs: checks },
     'POST /repos/example/demo/issues/7/comments': { id: 99, html_url: 'https://github.com/example/demo/pull/7#issuecomment-99' },
   };
 }
@@ -89,6 +89,37 @@ test('codex: a changed or closed PR after the checks is refused before claiming 
       ['GET', '/repos/example/demo/pulls/7'],
     ]);
     assert.equal(ledger.get(dispatchId), undefined);
+  }
+});
+
+test('codex: later check pages must be complete and green before posting', async () => {
+  const checksPath = `/repos/example/demo/commits/${SHA_NEW}/check-runs?per_page=100`;
+  const green = { name: 'verify', status: 'completed', conclusion: 'success' };
+  const failed = { name: 'late-check', status: 'completed', conclusion: 'failure' };
+  for (const [checks, expectedError] of [
+    [[failed], /late-check/],
+    [[], /incomplete check runs/],
+    [[green], null],
+  ]) {
+    const routes = {
+      ...codexRoutes(),
+      [`GET ${checksPath}`]: { total_count: 101, check_runs: Array(100).fill(green) },
+      [`GET ${checksPath}&page=2`]: { total_count: 101, check_runs: checks },
+    };
+    const fetchImpl = fakeFetch(routes);
+    const github = new GitHub({ fetchImpl, allowWrite: true, writeAllowlist: ['example/demo'] });
+    const ledger = tmpLedger();
+    const dispatchId = 'c-paginated';
+    const result = dispatchCodex({
+      github, repo: 'example/demo', pr: 7, expectedHeadSha: SHA_NEW, dispatchId, ledger, dryRun: false,
+    });
+    if (expectedError) {
+      await assert.rejects(result, expectedError);
+      assert.equal(ledger.get(dispatchId), undefined);
+    } else {
+      assert.equal((await result).state, 'requested');
+    }
+    assert.equal(fetchImpl.calls.filter(({ method }) => method === 'POST').length, expectedError ? 0 : 1);
   }
 });
 

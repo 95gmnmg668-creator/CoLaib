@@ -80,8 +80,23 @@ export async function dispatchCodex({ github, repo, pr, expectedHeadSha, note = 
 
   await checkPull();
   if (requireGreenChecks) {
-    const { data: checks } = await github.get(`/repos/${owner}/${name}/commits/${expectedHeadSha}/check-runs?per_page=100`);
-    const runs = checks.check_runs ?? [];
+    const pageSize = 100;
+    const checksPath = `/repos/${owner}/${name}/commits/${expectedHeadSha}/check-runs?per_page=${pageSize}`;
+    const { data: firstPage } = await github.get(checksPath);
+    const total = firstPage.total_count;
+    if (!Number.isSafeInteger(total) || total < 0 ||
+        !Array.isArray(firstPage.check_runs) || firstPage.check_runs.length !== Math.min(total, pageSize)) {
+      throw new Error('incomplete check runs on the expected head');
+    }
+    const runs = [...firstPage.check_runs];
+    for (let page = 2; runs.length < total; page += 1) {
+      const { data: checks } = await github.get(`${checksPath}&page=${page}`);
+      if (checks.total_count !== total || !Array.isArray(checks.check_runs) ||
+          checks.check_runs.length !== Math.min(total - runs.length, pageSize)) {
+        throw new Error('incomplete check runs on the expected head');
+      }
+      runs.push(...checks.check_runs);
+    }
     const bad = runs.filter((r) => r.status !== 'completed' || !['success', 'skipped', 'neutral'].includes(r.conclusion));
     if (!runs.length || bad.length) {
       throw new Error(`checks not green on ${expectedHeadSha.slice(0, 7)} (${bad.map((r) => r.name).join(', ') || 'no runs'})`);
