@@ -92,3 +92,10 @@ No writes; no content of the private repository is stored here.
 
 - Firing a Claude routine through its API trigger and the routine acknowledging in a test channel.
 - A Codex task started by a mention in a sandbox repository writing a CoLaib acknowledgement.
+
+## 2026-12-03 — Validate the Claude dispatch receipt
+
+- **Context:** Follow-up to research PR #2 at `37d64df`. The PoC previously treated a successful HTTP status without a session ID as acceptance, and invalid JSON could leave the dispatch in its initial claimed state.
+- **Decision:** Require a non-empty session ID before recording acceptance. A missing or unreadable receipt leaves the outcome unknown and preserves the dispatch claim. This allows for the possibility that the provider created a session before the response was lost or corrupted.
+- **Evidence:** `npm test` passed 40/40 under Node 24, including invalid JSON, missing ID, whitespace-only ID and a repeated call that makes no second send. All dispatch tests use simulated responses. `git diff --check` passed.
+- **Risk and review:** The shape of the receipt follows the experimental API contract used in PR #2. Compare it against a real response only in a separately authorized sandbox. Review the handling of uncertain outcomes and repeated dispatch IDs on the current follow-up head.
