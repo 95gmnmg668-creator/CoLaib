@@ -19,32 +19,34 @@
       <p class="notice">Prototype · fictieve gegevens</p>
       <section aria-labelledby="attention">
         <h2 id="attention">Jouw aandacht</h2>
-        <article>
-          <h3>Ontwerp beoordelen</h3>
-          <p>Project Atlas · Bevestig de navigatie voordat de bouw begint.</p>
+        <article id="action">
+          <h3>Actie · Ontwerp beoordelen</h3>
+          <p>Atlas · Bevestig de navigatie zodat de bouw kan beginnen.</p>
           <details>
-            <summary>Wat gebeurt hierna?</summary>
-            <p>De agent kan de gekozen flow uitwerken. Deze actie blijft open.</p>
+            <summary>Waar en wat gebeurt hierna?</summary>
+            <p>Beoordeel de navigatieschets in het fictieve ontwerpdossier van Atlas. Na je besluit werkt de agent de gekozen flow uit.</p>
           </details>
         </article>
         <article id="result">
-          <h3>Nieuw resultaat</h3>
-          <p>Project Nova · Zoekprototype beschikbaar.</p>
+          <h3>Nieuw resultaat · Zoekprototype</h3>
+          <p>Nova · Het zoekprototype is beschikbaar.</p>
           <button id="ack" type="button">Markeer als gezien</button>
-          <p id="ack-status" role="status" aria-live="polite"></p>
+          <p id="ack-status" role="status"></p>
+        </article>
+        <article id="blocker">
+          <h3>Blokkade · Testomgeving onbereikbaar</h3>
+          <p>Nova · Volgende stap: oorzaak onderzoeken.</p>
         </article>
       </section>
       <section aria-labelledby="projects">
         <h2 id="projects">Projecten</h2>
         <article>
           <h3>Atlas</h3>
-          <p>Wacht op ontwerpbesluit</p>
-          <small>Voorbeeldstatus · 10:15</small>
+          <p>Laatst gemeld om <time datetime="10:15">10:15</time> · Wacht op ontwerpbesluit</p>
         </article>
         <article>
           <h3>Nova</h3>
-          <p>Status onbekend · laatste signaal 09:00</p>
-          <p>Blokkade: testomgeving niet bereikbaar.</p>
+          <p>Huidige status onbekend · Laatste signaal om <time datetime="09:00">09:00</time></p>
         </article>
       </section>
     </div>
