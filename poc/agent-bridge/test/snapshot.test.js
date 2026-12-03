@@ -33,6 +33,7 @@ test('snapshot merges native and legacy signals into independent lists, never "l
   const github = new GitHub({ fetchImpl: fakeFetch(routes()) });
   const snap = await snapshot(github, { repo: 'example/demo', statusIssue: 1, ownerNames: ['Alex'] });
   assert.equal(snap.live, false);
+  assert.deepEqual(snap.openPulls, { scanned: 1, hasMore: false });
   assert.deepEqual(snap.humanActions.map((a) => a.id).sort(), ['approve-ux', snap.humanActions.find((a) => a.derived).id].sort());
   assert.equal(snap.results.length, 1);
   assert.equal(snap.blockers.length, 0);
@@ -107,4 +108,28 @@ test('a comment list that exceeds the page budget fails instead of returning par
   });
   const github = new GitHub({ fetchImpl });
   await assert.rejects(github.getAll(firstPath, 1), /pagination limit reached/);
+});
+
+test('snapshot reports additional open PRs even when the first page is unchanged', async () => {
+  const pullsPath = '/repos/example/demo/pulls?state=open&per_page=10';
+  const baseFetch = fakeFetch(routes());
+  const github = new GitHub({ fetchImpl: async (url, init) => {
+    const response = await baseFetch(url, init);
+    if (!url.endsWith(pullsPath) || response.status !== 200) return response;
+    const cacheHeader = response.headers.get('etag');
+    return {
+      ...response,
+      headers: { get: (name) => {
+        if (name === 'link') return `<https://api.github.com${pullsPath}&page=2>; rel="next"`;
+        if (name === 'etag') return cacheHeader;
+        return null;
+      } },
+    };
+  } });
+  const first = await snapshot(github, { repo: 'example/demo' });
+  const cached = await snapshot(github, { repo: 'example/demo' });
+  assert.deepEqual(first.openPulls, { scanned: 1, hasMore: true });
+  assert.deepEqual(cached.openPulls, first.openPulls);
+  assert.ok(cached.stats.notModified > first.stats.notModified);
+  assert.equal(baseFetch.calls.some(({ path }) => path.endsWith('&page=2')), false);
 });
