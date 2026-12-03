@@ -53,15 +53,23 @@ export class GitHub {
   // Follows rel="next" links (bounded). Long-running coordination issues easily exceed one page;
   // reading only the first page silently misses the newest comments.
   async getAll(path, maxPages = 20) {
+    const base = new URL(this.apiBase);
+    const apiPath = base.pathname.replace(/\/$/, '');
     const items = [];
     let current = path;
-    for (let page = 0; current && page < maxPages; page += 1) {
+    for (let page = 0; page < maxPages; page += 1) {
       const result = await this.get(current);
       items.push(...result.data);
-      current = result.next ? result.next.replace(this.apiBase, '') : null;
+      if (!result.next) return { data: items };
+
+      const currentUrl = `${base.origin}${apiPath}${current}`;
+      const next = URL.canParse(result.next, currentUrl) ? new URL(result.next, currentUrl) : null;
+      if (!next || next.origin !== base.origin || !next.pathname.startsWith(`${apiPath}/`)) {
+        throw new Error(`Invalid GitHub pagination link for ${path}`);
+      }
+      current = next.pathname.slice(apiPath.length) + next.search;
     }
-    if (current) throw new Error(`GitHub pagination limit reached for ${path}`);
-    return { data: items };
+    throw new Error(`GitHub pagination limit reached for ${path}`);
   }
 
   assertWritable(repo) {

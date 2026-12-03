@@ -157,3 +157,33 @@ test('a stalled GitHub read reports a timeout and the next snapshot can succeed'
     clearTimeout(keepAlive);
   }
 });
+
+test('pagination stays within the configured API origin and path', async () => {
+  const apiBase = 'https://github.example.test/api/v3';
+  const firstPath = '/repos/example/demo/issues/1/comments';
+  for (const [next, accepted] of [
+    [`${apiBase}${firstPath}?page=2`, true],
+    ['?page=2', true],
+    ['https://another.example.test/api/v3/items?page=2', false],
+    ['https://github.example.test/outside/items?page=2', false],
+  ]) {
+    const targets = [];
+    const github = new GitHub({ apiBase, fetchImpl: async (url) => {
+      targets.push(url);
+      const first = targets.length === 1;
+      return {
+        status: 200,
+        ok: true,
+        headers: { get: (name) => first && name === 'link' ? `<${next}>; rel="next"` : null },
+        json: async () => [first ? 'first item' : 'next item'],
+      };
+    } });
+    if (accepted) {
+      assert.deepEqual(await github.getAll(firstPath), { data: ['first item', 'next item'] });
+      assert.deepEqual(targets, [apiBase + firstPath, `${apiBase}${firstPath}?page=2`]);
+    } else {
+      await assert.rejects(github.getAll(firstPath), /Invalid GitHub pagination link/);
+      assert.deepEqual(targets, [apiBase + firstPath]);
+    }
+  }
+});
