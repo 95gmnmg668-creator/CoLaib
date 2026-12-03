@@ -1,0 +1,92 @@
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const axe = require('axe-core');
+
+const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000';
+
+(async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.COLAIB_CHROMIUM
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 420 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(prototypeUrl);
+    await page.addScriptTag({ content: axe.source });
+    async function audit(floating = false) {
+      const result = await page.evaluate(async ({ floating, axeSource }) => {
+        const win = floating ? documentPictureInPicture.window : window;
+        if (floating) win.eval(axeSource);
+        const root = win.document.documentElement;
+        return {
+          reflow: root.scrollWidth <= root.clientWidth,
+          violations: (await win.axe.run({
+            runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+          })).violations.map(({ id }) => id)
+        };
+      }, { floating, axeSource: axe.source });
+      assert.deepEqual(result, { reflow: true, violations: [] });
+    }
+    await audit();
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => documentPictureInPicture.window?.document.activeElement?.id === 'return');
+    await page.waitForFunction(() => documentPictureInPicture.window?.document.styleSheets.length === 1);
+    assert.equal(await page.locator('#float-status').textContent(), 'CoLaib staat in het zwevende venster.');
+    await audit(true);
+    const floatingState = await page.evaluate(() => {
+      const doc = documentPictureInPicture.window.document;
+      const button = doc.querySelector('#ack');
+      button.focus();
+      button.click();
+      return {
+        focused: doc.activeElement === button,
+        disabled: button.getAttribute('aria-disabled'),
+        announcement: doc.querySelector('#ack-status').textContent
+      };
+    });
+    assert.deepEqual(floatingState, {
+      focused: true,
+      disabled: 'true',
+      announcement: 'Gezien; geen goedkeuring gegeven.'
+    });
+    await page.evaluate(() => documentPictureInPicture.window.document.querySelector('#return').click());
+    await page.waitForFunction(() => document.activeElement.id === 'float' && !!document.querySelector('#cockpit'));
+    assert.equal(await page.locator('#ack').getAttribute('aria-disabled'), 'true');
+    assert.equal(await page.getByRole('heading', { name: 'Actie · Ontwerp beoordelen' }).count(), 1);
+    assert.equal(await page.getByRole("heading", { name: "Blokkade · Testomgeving onbereikbaar" }).count(), 1);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !!documentPictureInPicture.window);
+    await page.locator('#float').click();
+    await page.waitForFunction(() => document.activeElement.id === 'float' && !!document.querySelector('#cockpit'));
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !!documentPictureInPicture.window);
+    await page.evaluate(() => documentPictureInPicture.window.close());
+    await page.waitForFunction(() => document.activeElement.id === 'float' && !!document.querySelector('#cockpit'));
+    assert.deepEqual(errors, []);
+    for (const [mode, message] of [
+      ['unsupported', /niet ondersteund/],
+      ['rejected', /kon niet worden geopend/]
+    ]) {
+      const fallback = await browser.newPage();
+      await fallback.addInitScript(mode => {
+        Object.defineProperty(window, 'documentPictureInPicture', {
+          value: mode === 'unsupported' ? undefined : {
+            requestWindow: async () => { throw new Error('test rejection'); }
+          }
+        });
+      }, mode);
+      await fallback.goto(prototypeUrl);
+      await fallback.locator('#float').click();
+      assert.match(await fallback.locator('#float-status').textContent(), message);
+      assert.equal(await fallback.locator('#cockpit').isVisible(), true);
+      assert.equal(await fallback.locator('#float').isEnabled(), true);
+      await fallback.close();
+    }
+    console.log('Passed: narrow reflow, axe main/PiP, keyboard open, PiP focus/style, acknowledgement, return/reopen/native close, fallback and rejection.');
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
