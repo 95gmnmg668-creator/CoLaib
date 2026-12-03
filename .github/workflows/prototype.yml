@@ -15,9 +15,7 @@ jobs:
       matrix:
         include:
           - browser: chromium
-            script: test
           - browser: firefox
-            script: test:firefox
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -34,4 +32,8 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid"' EXIT
           curl --retry 5 --retry-connrefused --retry-delay 1 --max-time 2 --fail --silent --show-error --output /dev/null http://localhost:3000/
-          npm --prefix tests/prototype run ${{ matrix.script }}
+          if [[ "${{ matrix.browser }}" == "firefox" ]]; then
+            COLAIB_FIREFOX_HEADED=1 xvfb-run -a npm --prefix tests/prototype run test:firefox
+          else
+            npm --prefix tests/prototype run test
+          fi
