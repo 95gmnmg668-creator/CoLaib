@@ -32,7 +32,12 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --prefix tests/prototype
-      - run: npm exec --prefix tests/prototype -- playwright install --with-deps ${{ matrix.browser }}
+      - name: Install Chromium headless shell
+        if: matrix.browser == 'chromium'
+        run: npm exec --prefix tests/prototype -- playwright install --with-deps --only-shell chromium
+      - name: Install Firefox
+        if: matrix.browser == 'firefox'
+        run: npm exec --prefix tests/prototype -- playwright install --with-deps firefox
       - name: Run browser and accessibility checks
         shell: bash
         run: |
