@@ -25,3 +25,9 @@
 - Report defects, uncertainty and verification gaps explicitly. Do not claim error-free code or successful verification without evidence.
 - Resolve safety- or reliability-critical findings before proceeding with affected work. Escalate only when human intervention is genuinely required.
 - Changes to agent permissions or working agreements must not silently weaken these quality and security safeguards.
+
+## Frontend engineering and accessibility
+- Maintain separation of concerns: semantic HTML for structure and meaning, CSS for presentation and layout, JavaScript for behavior and application logic. Avoid unnecessary inline styling and duplicated presentation logic. Do not prescribe a framework or file structure prematurely.
+- Prefer native semantic HTML controls; use ARIA only where necessary and correctly.
+- Target WCAG 2.2 AA from the start. Ensure keyboard operation, visible focus, logical focus order, accessible names, sufficient contrast, and status communication that does not rely on color alone.
+- Use reusable components and consistent design tokens. Include automated accessibility checks and manual keyboard and assistive-technology validation, including the floating window. Do not claim conformance without evidence.
