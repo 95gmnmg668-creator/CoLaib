@@ -77,3 +77,13 @@ test('connector summary with status "running" on the current head is "running"',
   assert.equal(exec.state, 'running');
   assert.equal(reviewResult(pr, exec), null);
 });
+
+test('review fix: an old "running" summary does not count for a newer request on the same head', () => {
+  const pr = pull(7, SHA_NEW);
+  const exec = codexReviewExecution(pr, [
+    comment(1, '@codex review', '2026-12-01T08:59:00Z'),
+    comment(2, codexState(SHA_NEW, { status: 'running' }), '2026-12-01T09:00:00Z', 'chatgpt-codex-connector[bot]'),
+    comment(3, '@codex review', '2026-12-01T10:00:00Z'),
+  ]);
+  assert.equal(exec.state, 'requested');
+});

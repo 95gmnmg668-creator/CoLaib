@@ -6,7 +6,7 @@
 //   node src/cli.js codex --repo owner/name --pr N --head <sha> --id <dispatch-id> [--live --allow-write owner/name]
 //
 //   node src/cli.js command --repo owner/name --issue N --agent claude --type stop [--live --allow-write owner/name]
-//   node src/cli.js status  --repo owner/name --issue N           (command + attention status of a test channel)
+//   node src/cli.js status  --repo owner/name --issue N --ack-author claude=<login>   (command + attention status of a test channel)
 //
 // Secrets come only from the environment: GITHUB_TOKEN, COLAIB_ROUTINE_TOKEN.
 
@@ -18,6 +18,7 @@ import { dispatchClaude, dispatchCodex } from './dispatch.js';
 import { GitHubChannel } from './github-channel.js';
 import { issueCommand } from './commands.js';
 import { snapshotFromRecords } from './view.js';
+import { parseAckAuthors } from './options.js';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -25,6 +26,7 @@ const { positionals, values } = parseArgs({
     repo: { type: 'string' },
     'status-issue': { type: 'string' },
     'owner-name': { type: 'string', multiple: true, default: ['owner'] },
+    'ack-author': { type: 'string', multiple: true, default: [] },
     routine: { type: 'string' },
     id: { type: 'string' },
     text: { type: 'string' },
@@ -45,12 +47,15 @@ const { positionals, values } = parseArgs({
 });
 
 const command = positionals[0];
+
 const print = (value) => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 
 try {
+  // Validate options before any network call.
+  const ackAuthors = parseAckAuthors(values['ack-author']);
   if (command === 'snapshot') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
-    print(await snapshot(github, { repo: values.repo, statusIssue: values['status-issue'], ownerNames: values['owner-name'] }));
+    print(await snapshot(github, { repo: values.repo, statusIssue: values['status-issue'], ownerNames: values['owner-name'], ackAuthors }));
   } else if (command === 'claude') {
     print(
       await dispatchClaude({
@@ -86,7 +91,7 @@ try {
     else print({ record, comment: (await new GitHubChannel(github, values.repo, Number(values.issue)).post(text)).html_url });
   } else if (command === 'status') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
-    print(snapshotFromRecords(await new GitHubChannel(github, values.repo, Number(values.issue)).records()));
+    print(snapshotFromRecords(await new GitHubChannel(github, values.repo, Number(values.issue)).records(), { ackAuthors }));
   } else {
     process.stderr.write('usage: cli.js snapshot|claude|codex|command|status [options] (see header of src/cli.js)\n');
     process.exitCode = 2;

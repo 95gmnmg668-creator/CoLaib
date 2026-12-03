@@ -64,7 +64,7 @@ export function codexReviewExecution(pr, comments) {
   let note;
   if (lastState && lastState.state.status === 'completed' && reviewedSha === headSha && stateAt >= requestedAt) {
     state = 'completed';
-  } else if (lastState && lastState.state.status === 'running' && reviewedSha === headSha) {
+  } else if (lastState && lastState.state.status === 'running' && reviewedSha === headSha && stateAt >= requestedAt) {
     // The connector edits its summary comment in place and reports "running" while it works.
     state = 'running';
   } else if (lastRequest && (!lastState || stateAt < requestedAt)) {

@@ -6,7 +6,7 @@ import { parseRecords } from './protocol.js';
 import { snapshotFromRecords } from './view.js';
 import { codexReviewExecution, reviewResult, ownerActionsFromStatus, ownerSection } from './adapters/legacy-github.js';
 
-export async function snapshot(github, { repo, statusIssue, ownerNames = ['owner'], maxPulls = 10 }) {
+export async function snapshot(github, { repo, statusIssue, ownerNames = ['owner'], ackAuthors = {}, maxPulls = 10 }) {
   const section = ownerSection(ownerNames);
   const [owner, name] = repo.split('/');
   const observedAt = new Date().toISOString();
@@ -42,5 +42,5 @@ export async function snapshot(github, { repo, statusIssue, ownerNames = ['owner
     if (derived) records.push(derived);
   }
 
-  return { repo, ...snapshotFromRecords(records, { now: new Date(observedAt) }), invalid, stats: { ...github.stats } };
+  return { repo, ...snapshotFromRecords(records, { now: new Date(observedAt), ackAuthors }), invalid, stats: { ...github.stats } };
 }

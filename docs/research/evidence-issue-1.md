@@ -15,34 +15,37 @@ ok 7 - review fix: a forged ack from an untrusted commenter neither suppresses a
 ok 8 - review fix: a later withdrawal wins over the original command (append-only channel)
 ok 9 - review fix: a superseded deadline never becomes active again
 ok 10 - review fix: an untrusted look-alike with the same id does not block the genuine command
-ok 11 - claude dry-run makes no network call and redacts the token
-ok 12 - claude live: accepted with session link, and the same dispatch id is never sent twice
-ok 13 - claude live: network error and 5xx become "unknown" and are not retried; 4xx is "failed"
-ok 14 - claude rejects malformed routine and dispatch ids
-ok 15 - codex: refuses when the head moved or checks are not green
-ok 16 - codex: dry-run composes the exact trigger with head and dispatch id, without posting
-ok 17 - codex: live write is blocked outside the allowlist, and posts once inside it
-ok 18 - ledger claims are exclusive across instances sharing a directory, and never clobber other ids
-ok 19 - ledger claim is exclusive across processes
-ok 20 - request without receipt is "requested", never "running"
-ok 21 - receipt on the exact head after the request is "completed"
-ok 22 - a review of an older head does not count for the current head
-ok 23 - a new request after an old receipt is "requested" again
-ok 24 - unresolved findings are not a result; changes-requested label is a blocker, not a human action
-ok 25 - owner section of a pinned status comment yields incomplete, stable human actions
-ok 26 - comments without the status marker are ignored
-ok 27 - bold-line section titles are recognised and end at the next bold title
-ok 28 - connector summary with status "running" on the current head is "running"
-ok 29 - render and parse round-trip, invisible in rendered Markdown
-ok 30 - a double dash in content cannot terminate the HTML comment early
-ok 31 - human action without why/where/next is rejected (attention contract)
-ok 32 - invalid markers are reported, not silently dropped
-ok 33 - fold keeps the latest state per kind+id and keeps kinds independent
-ok 34 - snapshot merges native and legacy signals into independent lists, never "live"
-ok 35 - second poll of unchanged data is served by ETag 304s
-ok 36 - comment reads follow pagination so the newest comments are not missed
-# tests 36
-# pass 36
+ok 11 - review fix: snapshot passes the ack author mapping through, and fails closed without it
+ok 12 - CLI parses --ack-author agent=login and rejects malformed values
+ok 13 - claude dry-run makes no network call and redacts the token
+ok 14 - claude live: accepted with session link, and the same dispatch id is never sent twice
+ok 15 - claude live: network error and 5xx become "unknown" and are not retried; 4xx is "failed"
+ok 16 - claude rejects malformed routine and dispatch ids
+ok 17 - codex: refuses when the head moved or checks are not green
+ok 18 - codex: dry-run composes the exact trigger with head and dispatch id, without posting
+ok 19 - codex: live write is blocked outside the allowlist, and posts once inside it
+ok 20 - ledger claims are exclusive across instances sharing a directory, and never clobber other ids
+ok 21 - ledger claim is exclusive across processes
+ok 22 - request without receipt is "requested", never "running"
+ok 23 - receipt on the exact head after the request is "completed"
+ok 24 - a review of an older head does not count for the current head
+ok 25 - a new request after an old receipt is "requested" again
+ok 26 - unresolved findings are not a result; changes-requested label is a blocker, not a human action
+ok 27 - owner section of a pinned status comment yields incomplete, stable human actions
+ok 28 - comments without the status marker are ignored
+ok 29 - bold-line section titles are recognised and end at the next bold title
+ok 30 - connector summary with status "running" on the current head is "running"
+ok 31 - review fix: an old "running" summary does not count for a newer request on the same head
+ok 32 - render and parse round-trip, invisible in rendered Markdown
+ok 33 - a double dash in content cannot terminate the HTML comment early
+ok 34 - human action without why/where/next is rejected (attention contract)
+ok 35 - invalid markers are reported, not silently dropped
+ok 36 - fold keeps the latest state per kind+id and keeps kinds independent
+ok 37 - snapshot merges native and legacy signals into independent lists, never "live"
+ok 38 - second poll of unchanged data is served by ETag 304s
+ok 39 - comment reads follow pagination so the newest comments are not missed
+# tests 39
+# pass 39
 # fail 0
 ```
 

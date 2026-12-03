@@ -63,7 +63,7 @@ claims. Checked on 3 December 2026.
    - With a synthetic existing Claude CLI session on disk, `GET /v1/sdk-sessions` **listed it as resumable**.
      So WorkerDeck can reach existing *local* sessions. Without credentials it can't run a turn, so
      approvals and webhooks were not exercised.
-2. **CoLaib PoC**: 29 tests plus the simulated end-to-end exchange ([evidence](evidence-issue-1.md)), and
+2. **CoLaib PoC**: 39 tests plus the simulated end-to-end exchange ([evidence](evidence-issue-1.md)), and
    a live read-only check on the reference workflow.
 3. Not run: Agora, Stapler Squad, AgentMon. All three need a host install (containers, tmux, systemd/sudo)
    and they host or attach to *local* sessions, so a run wouldn't change the conclusion for cloud routines.

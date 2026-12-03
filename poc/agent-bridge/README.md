@@ -10,7 +10,7 @@ explicitly allow-listed for writes. Secrets only from environment variables.
 npm test
 
 # Inbound: what needs attention in a repository (read-only)
-GITHUB_TOKEN=... node src/cli.js snapshot --repo owner/name --status-issue 12 --owner-name Alex
+GITHUB_TOKEN=... node src/cli.js snapshot --repo owner/name --status-issue 12 --owner-name Alex --ack-author claude=claude-bot
 
 # Outbound, Claude: prints the request; add --live with COLAIB_ROUTINE_TOKEN to send
 node src/cli.js claude --routine trig_... --id pkg-b-1 --text "Run work package B"
