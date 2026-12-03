@@ -85,8 +85,9 @@ export function validateRecord(record) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) {
     return ['record must be an object'];
   }
+  if (typeof record.kind !== 'string') return ['kind must be a string'];
+  if (!Object.hasOwn(STATES, record.kind)) return [`unknown kind: ${record.kind}`];
   const states = STATES[record.kind];
-  if (!states) return [`unknown kind: ${String(record.kind)}`];
   for (const field of REQUIRED[record.kind]) {
     if (typeof record[field] !== 'string' || record[field].trim() === '') {
       errors.push(`${record.kind}.${field} is required`);

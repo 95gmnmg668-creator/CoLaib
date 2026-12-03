@@ -73,3 +73,16 @@ test('command timestamps must represent actual calendar dates and times', () => 
     assert.match(validateRecord(record).join(' '), new RegExp(`command\\.${field}`));
   }
 });
+
+test('unrecognized record kinds are reported alongside valid records', () => {
+  const valid = renderRecord({ kind: 'result', id: 'check-1', state: 'new', what: 'Check complete' });
+  const unsupportedKinds = ['unrecognized', 'constructor', { label: 'result' }];
+  const unsupported = unsupportedKinds.map(kind => `<!-- colaib:v1 ${JSON.stringify({ kind })} -->`);
+  const result = parseRecords([...unsupported, valid].join('\n'));
+  assert.deepEqual(result.records.map(record => record.id), ['check-1']);
+  assert.deepEqual(result.invalid.map(({ errors }) => errors), [
+    ['unknown kind: unrecognized'],
+    ['unknown kind: constructor'],
+    ['kind must be a string'],
+  ]);
+});
