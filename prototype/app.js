@@ -13,6 +13,7 @@ let opening = false;
 
 ack.addEventListener('click', () => {
   if (ack.getAttribute('aria-disabled') === 'true') return;
+  panel.querySelector('#result-label').textContent = 'Gezien resultaat';
   panel.querySelector('#ack-status').textContent = 'Gezien; geen goedkeuring gegeven.';
   ack.setAttribute('aria-disabled', 'true');
 });
