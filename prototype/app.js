@@ -54,6 +54,9 @@ floatButton.addEventListener('click', async () => {
     const doc = opened.document;
     doc.documentElement.lang = document.documentElement.lang;
     doc.title = 'CoLaib';
+    const base = doc.createElement('base');
+    base.href = document.baseURI;
+    doc.head.append(base);
 
     const stylesheet = doc.createElement('link');
     stylesheet.rel = 'stylesheet';

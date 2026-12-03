@@ -141,3 +141,10 @@ For a whole-prototype assessment, start at the top of the prototype stack and co
 - **Decision:** Trigger this workflow for changes to the prototype, its tests or the workflow itself. On the same PR, cancel an in-progress run when a newer relevant revision starts. Each PR keeps its own concurrency group.
 - **Verification:** This PR changes the workflow, so it remains eligible for both browser jobs. Git diff whitespace checks passed. GitHub evaluates paths against the PR diff, so a documentation commit on a branch that still changes the prototype can still rerun the workflow.
 - **Review:** GitHub reports a path-filtered workflow as skipped on unrelated PRs. If branch protection later requires an always-reported check, design that gate before requiring this workflow directly.
+
+## 2026-12-03 — Give the fictitious Atlas action a usable source
+
+- **Context:** The action explained where to review the design but the mentioned dossier had no destination.
+- **Decision:** Link to a small, same-origin fictitious dossier from the action details. The link announces a new tab so the prototype remains available while reading. Set the floating document's base to the opener's base URL so the same relative link resolves after moving the panel.
+- **Evidence:** The local Chromium suite verifies that the floating link resolves to the same dossier, that the dossier renders and that keyboard activation in the normal document opens it. The Firefox suite checks the resolved link in the floating document. Git diff whitespace checks passed.
+- **Review:** The dossier is synthetic and offers no submission controls. Test direct activation from the floating window on macOS, where native window and tab activation behavior may differ.

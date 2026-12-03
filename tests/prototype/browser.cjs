@@ -54,6 +54,13 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.waitForFunction(() => documentPictureInPicture.window?.document.styleSheets.length === 1);
     assert.equal(await page.locator('#float-status').textContent(), 'CoLaib staat in het zwevende venster.');
     await audit(true);
+    const floatingSource = await page.evaluate(() =>
+      documentPictureInPicture.window.document.querySelector('#action-source').href);
+    assert.equal(floatingSource, new URL('atlas-ontwerp.html', page.url()).href);
+    const sourcePage = await browser.newPage({ viewport: { width: 320, height: 420 } });
+    await sourcePage.goto(floatingSource);
+    assert.equal(await sourcePage.getByRole('heading', { name: 'Ontwerpdossier Atlas' }).count(), 1);
+    await sourcePage.close();
     await checkTextScaling(true);
     const floatingState = await page.evaluate(() => {
       const doc = documentPictureInPicture.window.document;
@@ -107,6 +114,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#action details').getAttribute('open'), '');
     await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
+    await page.keyboard.press('Tab');
     const acknowledgeFocus = await page.evaluate(() => {
       const active = document.activeElement;
       const bounds = active.getBoundingClientRect();
@@ -121,7 +130,17 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'ack');
     await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
+    await page.keyboard.press('Shift+Tab');
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
+    await page.keyboard.press('Tab');
+    const [openedSource] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.keyboard.press('Enter'),
+    ]);
+    await openedSource.getByRole('heading', { name: 'Ontwerpdossier Atlas' }).waitFor();
+    assert.equal(openedSource.url(), floatingSource);
+    await openedSource.close();
     assert.deepEqual(errors, []);
     for (const [mode, message] of [
       ['unsupported', /niet ondersteund/],

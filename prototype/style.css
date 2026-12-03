@@ -24,7 +24,8 @@ button {
   padding: 6px 9px;
   min-height: 32px;
 }
-button:focus-visible, summary:focus-visible { outline: 2px solid #a9d7ff; outline-offset: 3px; }
+a:link, a:visited { color: #a9d7ff; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid #a9d7ff; outline-offset: 3px; }
 summary { padding: 4px 0; }
 button:disabled, button[aria-disabled="true"] { cursor: default; }
 @media (max-width: 380px) {
