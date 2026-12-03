@@ -57,6 +57,12 @@ floatButton.addEventListener('click', async () => {
     const stylesheet = doc.createElement('link');
     stylesheet.rel = 'stylesheet';
     stylesheet.href = document.querySelector('link[rel="stylesheet"]').href;
+    stylesheet.addEventListener('error', () => {
+      if (floating !== opened) return;
+      returnToMainWindow();
+      opened.close();
+      status.textContent = 'De opmaak van het zwevende venster kon niet laden. Gebruik het normale venster.';
+    }, { once: true });
     doc.head.append(stylesheet);
 
     opened.addEventListener('pagehide', () => {

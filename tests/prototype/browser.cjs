@@ -87,6 +87,16 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.waitForFunction(() => !!documentPictureInPicture.window);
     await page.evaluate(() => documentPictureInPicture.window.close());
     await page.waitForFunction(() => document.activeElement.id === 'float' && !!document.querySelector('#cockpit'));
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !!documentPictureInPicture.window?.document.querySelector('#cockpit'));
+    await page.evaluate(() => {
+      const floating = documentPictureInPicture.window;
+      floating.document.querySelector('link[rel="stylesheet"]').dispatchEvent(new floating.Event('error'));
+    });
+    await page.waitForFunction(() => !documentPictureInPicture.window && document.activeElement.id === 'float');
+    assert.equal(await page.locator('#cockpit').isVisible(), true);
+    assert.match(await page.locator('#float-status').textContent(), /opmaak.*kon niet laden/);
+    assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
     await page.reload();
     assert.equal(await page.locator('#result-label').textContent(), 'Nieuw resultaat');
     assert.equal(await page.locator('#ack').isEnabled(), true);
@@ -132,7 +142,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.equal(await fallback.locator('#float').isEnabled(), true);
       await fallback.close();
     }
-    console.log('Passed: narrow reflow, text scaling, axe main/PiP, keyboard navigation and activation, PiP focus/style, acknowledgement, return/reopen/native close, fallback and rejection.');
+    console.log('Passed: narrow reflow, text scaling, axe main/PiP, keyboard navigation and activation, PiP focus/style, acknowledgement, return/reopen/native close, API and stylesheet fallback.');
   } finally {
     await browser.close();
   }

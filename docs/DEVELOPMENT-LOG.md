@@ -81,3 +81,10 @@ For subsequent entries record PR/head, functional change, rationale, assumptions
 - **Decision:** Preserve the existing visual sizes at the standard 16 CSS pixel browser default and express body and heading sizes relative to the browser root font. Native controls scale with inherited text.
 - **Evidence:** In local Chromium, the browser suite doubled the root font size and verified that headings and the acknowledgement control doubled in size without horizontal overflow in either window. The existing reflow, keyboard and axe checks also passed. Git diff whitespace checks passed.
 - **Review:** The automated exercise changes root text size. It does not cover native browser zoom, minimum font size settings or the macOS window frame. Those checks remain in the manual validation scenario.
+
+## 2026-12-03 — Recover when the floating stylesheet fails to load
+
+- **Context:** A browser can open the floating document and then fail to load its stylesheet. The opener previously kept reporting that the panel was floating.
+- **Decision:** On a stylesheet error for the current floating window, move the same panel back to the main document and close the failed window. Restore focus to the opener's control and announce the reason in the main window.
+- **Evidence:** The local Chromium suite simulated a stylesheet error in a real floating document and verified panel visibility, restored focus, an explanatory status and preservation of the seen result. Existing reopen and native close checks passed. Git diff whitespace checks passed.
+- **Review:** The regression test sends the browser error event directly. A real network failure and how the status is announced on macOS remain manual validation.
