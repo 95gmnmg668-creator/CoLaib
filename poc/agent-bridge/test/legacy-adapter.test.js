@@ -67,3 +67,13 @@ test('bold-line section titles are recognised and end at the next bold title', (
   const actions = ownerActionsFromStatus(comment(9, body, '2026-12-01T10:00:00Z'), { section: ownerSection(['Alex']) });
   assert.deepEqual(actions.map((a) => a.what), ['Run the migration']);
 });
+
+test('connector summary with status "running" on the current head is "running"', () => {
+  const pr = pull(7, SHA_NEW);
+  const exec = codexReviewExecution(pr, [
+    comment(1, '@codex review', '2026-12-01T10:00:00Z'),
+    comment(2, codexState(SHA_NEW, { status: 'running' }), '2026-12-01T10:00:30Z', 'chatgpt-codex-connector[bot]'),
+  ]);
+  assert.equal(exec.state, 'running');
+  assert.equal(reviewResult(pr, exec), null);
+});

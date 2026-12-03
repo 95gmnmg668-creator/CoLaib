@@ -11,6 +11,8 @@ import { checkpoint } from '../src/inbox.js';
 
 const COLAIB = 'colaib-bot';
 const AGENT = 'claude';
+const AGENT_LOGIN = 'agent-account';
+const ACK = { claude: [AGENT_LOGIN], codex: ['codex-account'] };
 const t = (iso) => new Date(iso);
 
 function agentRun(channel, now, { handlers = {}, effects = [], crashAfterReceived = false } = {}) {
@@ -18,6 +20,7 @@ function agentRun(channel, now, { handlers = {}, effects = [], crashAfterReceive
     records: channel.records(),
     agent: AGENT,
     trusted: [COLAIB],
+    ackAuthors: [AGENT_LOGIN],
     now,
     post: async (body) => {
       channel.post('agent-account', body, now);
@@ -54,7 +57,7 @@ test('AT2: a human answer is acknowledged and processed exactly once, also after
   channel.post(COLAIB, text, t('2026-12-01T10:00:00Z'));
 
   await assert.rejects(agentRun(channel, t('2026-12-01T10:01:00Z'), { effects, crashAfterReceived: true }), /crash/);
-  assert.equal(commandStatus(record, channel.records(), { now: t('2026-12-01T10:02:00Z') }).status, 'received');
+  assert.equal(commandStatus(record, channel.records(), { ackAuthors: ACK, now: t('2026-12-01T10:02:00Z') }).status, 'received');
 
   await agentRun(channel, t('2026-12-01T10:03:00Z'), { effects }); // restart
   await agentRun(channel, t('2026-12-01T10:04:00Z'), { effects }); // later checkpoint: nothing new
@@ -64,14 +67,14 @@ test('AT2: a human answer is acknowledged and processed exactly once, also after
   assert.deepEqual(effects, [record.id]);
   const acks = channel.records().filter((r) => r.kind === 'ack' && r.id === record.id);
   assert.deepEqual(acks.map((a) => a.state), ['received', 'done']);
-  assert.equal(commandStatus(record, channel.records()).status, 'done');
+  assert.equal(commandStatus(record, channel.records(), { ackAuthors: ACK }).status, 'done');
 });
 
 test('AT3: stop distinguishes requested, received and actually stopped; in-flight work is made safe', async () => {
   const channel = new MemoryChannel();
   const { record, text } = issueCommand({ agent: AGENT, type: 'stop', now: t('2026-12-01T10:00:00Z') });
   channel.post(COLAIB, text, t('2026-12-01T10:00:00Z'));
-  assert.equal(commandStatus(record, channel.records(), { now: t('2026-12-01T10:01:00Z') }).status, 'requested');
+  assert.equal(commandStatus(record, channel.records(), { ackAuthors: ACK, now: t('2026-12-01T10:01:00Z') }).status, 'requested');
 
   // The agent sees it, but stopping takes a safe point: received is shown before stopped.
   let seenBetween;
@@ -79,17 +82,18 @@ test('AT3: stop distinguishes requested, received and actually stopped; in-fligh
     records: channel.records(),
     agent: AGENT,
     trusted: [COLAIB],
+    ackAuthors: [AGENT_LOGIN],
     now: t('2026-12-01T10:02:00Z'),
     post: async (body) => channel.post('agent-account', body, t('2026-12-01T10:02:00Z')),
     handlers: {},
     safeStop: async () => {
-      seenBetween = commandStatus(record, channel.records()).status;
+      seenBetween = commandStatus(record, channel.records(), { ackAuthors: ACK }).status;
       return 'WIP pushed to task branch, nothing merged';
     },
   });
   assert.equal(seenBetween, 'received');
   assert.equal(result.stopped, true);
-  const status = commandStatus(record, channel.records());
+  const status = commandStatus(record, channel.records(), { ackAuthors: ACK });
   assert.equal(status.status, 'stopped');
   assert.deepEqual(status.history.map((h) => h.split('@')[0]), ['received', 'stopped']);
 });
@@ -104,19 +108,19 @@ test('AT4: start, resume and a deadline with explicit timezone are acknowledged 
 
   const first = await agentRun(channel, t('2026-12-01T09:00:00Z'));
   assert.equal(first.stopped, false);
-  assert.equal(commandStatus(start.record, channel.records()).status, 'done');
-  assert.equal(commandStatus(deadline.record, channel.records()).status, 'received');
+  assert.equal(commandStatus(start.record, channel.records(), { ackAuthors: ACK }).status, 'done');
+  assert.equal(commandStatus(deadline.record, channel.records(), { ackAuthors: ACK }).status, 'received');
 
   // Restart (fresh session) before the deadline: still running, deadline still known from the channel.
   const resume = issueCommand({ agent: AGENT, type: 'resume', now: t('2026-12-01T21:00:00Z') });
   channel.post(COLAIB, resume.text, t('2026-12-01T21:00:00Z'));
   assert.equal((await agentRun(channel, t('2026-12-01T21:59:00Z'))).stopped, false);
-  assert.equal(commandStatus(resume.record, channel.records()).status, 'done');
+  assert.equal(commandStatus(resume.record, channel.records(), { ackAuthors: ACK }).status, 'done');
 
   // 22:00 UTC is 23:00 in Amsterdam: the deadline is honoured as a stop.
   const late = await agentRun(channel, t('2026-12-01T22:00:00Z'));
   assert.equal(late.stopped, true);
-  assert.equal(commandStatus(deadline.record, channel.records()).status, 'stopped');
+  assert.equal(commandStatus(deadline.record, channel.records(), { ackAuthors: ACK }).status, 'stopped');
 });
 
 test('AT4: a deadline without offset or timezone is refused at issue time', () => {
@@ -132,7 +136,7 @@ test('AT5: stale status, duplicates, retries, unauthorized commands and offline 
   const effects = [];
   await agentRun(channel, t('2026-12-01T10:01:00Z'), { handlers: { start: async () => effects.push('started') } });
   assert.deepEqual(effects, []);
-  const s = commandStatus(forged.record, channel.records());
+  const s = commandStatus(forged.record, channel.records(), { ackAuthors: ACK });
   assert.equal(s.status, 'rejected');
   assert.match(s.reason, /unauthorized/);
 
@@ -147,22 +151,78 @@ test('AT5: stale status, duplicates, retries, unauthorized commands and offline 
   // Offline agent: no ack after the timeout is shown as not acknowledged, not as pending forever.
   const silent = issueCommand({ agent: 'codex', type: 'resume', now: t('2026-12-01T10:00:00Z') });
   channel.post(COLAIB, silent.text, t('2026-12-01T10:00:00Z'));
-  assert.equal(commandStatus(silent.record, channel.records(), { now: t('2026-12-01T10:30:00Z') }).status, 'not_acknowledged');
+  assert.equal(commandStatus(silent.record, channel.records(), { ackAuthors: ACK, now: t('2026-12-01T10:30:00Z') }).status, 'not_acknowledged');
 
   // An ack written by another agent does not count for the target agent.
   channel.post('agent-account', renderRecord({ kind: 'ack', id: silent.record.id, agent: 'claude', state: 'done', at: '2026-12-01T10:31:00Z' }), t('2026-12-01T10:31:00Z'));
-  const crossed = commandStatus(silent.record, channel.records(), { now: t('2026-12-01T10:32:00Z') });
+  const crossed = commandStatus(silent.record, channel.records(), { ackAuthors: ACK, now: t('2026-12-01T10:32:00Z') });
   assert.equal(crossed.status, 'not_acknowledged');
-  assert.match(crossed.warnings[0], /another agent/);
+  assert.match(crossed.warnings[0], /not written by codex/);
 
   // Expired commands are rejected, not executed late.
   const old = issueCommand({ agent: AGENT, type: 'start', package: 'x', expiresAt: '2026-12-01T10:10:00Z', now: t('2026-12-01T10:00:00Z') });
   channel.post(COLAIB, old.text, t('2026-12-01T10:00:00Z'));
   await agentRun(channel, t('2026-12-01T11:00:00Z'));
-  assert.equal(commandStatus(old.record, channel.records()).reason, 'expired');
+  assert.equal(commandStatus(old.record, channel.records(), { ackAuthors: ACK }).reason, 'expired');
 
   // Stale and offline status.
   assert.equal(freshness('2026-12-01T10:00:00Z', { now: t('2026-12-01T10:10:00Z') }).state, 'fresh');
   assert.equal(freshness('2026-12-01T10:00:00Z', { now: t('2026-12-01T11:00:00Z') }).state, 'stale');
   assert.equal(freshness('2026-12-01T10:00:00Z', { now: t('2026-12-01T20:00:00Z') }).state, 'offline');
+});
+
+test('review fix: a forged ack from an untrusted commenter neither suppresses a stop nor shows as stopped', async () => {
+  const channel = new MemoryChannel();
+  const stop = issueCommand({ agent: AGENT, type: 'stop', now: t('2026-12-01T10:00:00Z') });
+  channel.post(COLAIB, stop.text, t('2026-12-01T10:00:00Z'));
+  channel.post('someone-else', renderRecord({ kind: 'ack', id: stop.record.id, agent: AGENT, state: 'stopped', at: '2026-12-01T10:00:30Z' }), t('2026-12-01T10:00:30Z'));
+  const before = commandStatus(stop.record, channel.records(), { ackAuthors: ACK, now: t('2026-12-01T10:01:00Z') });
+  assert.equal(before.status, 'requested');
+  assert.match(before.warnings[0], /ignored 1 ack/);
+  const run = await agentRun(channel, t('2026-12-01T10:02:00Z'));
+  assert.equal(run.stopped, true);
+  assert.equal(commandStatus(stop.record, channel.records(), { ackAuthors: ACK }).status, 'stopped');
+});
+
+test('review fix: a later withdrawal wins over the original command (append-only channel)', async () => {
+  const channel = new MemoryChannel();
+  const effects = [];
+  const start = issueCommand({ agent: AGENT, type: 'start', package: 'pkg-x', now: t('2026-12-01T10:00:00Z') });
+  channel.post(COLAIB, start.text, t('2026-12-01T10:00:00Z'));
+  channel.post(COLAIB, renderRecord({ ...start.record, state: 'withdrawn' }), t('2026-12-01T10:01:00Z'));
+  // an untrusted "re-issue" of the same id must not revive it
+  channel.post('someone-else', start.text, t('2026-12-01T10:01:30Z'));
+  await agentRun(channel, t('2026-12-01T10:02:00Z'), { handlers: { start: async () => effects.push('started') } });
+  assert.deepEqual(effects, []);
+  const status = commandStatus(start.record, channel.records(), { ackAuthors: ACK });
+  assert.equal(status.status, 'rejected');
+  assert.equal(status.reason, 'withdrawn');
+});
+
+test('review fix: a superseded deadline never becomes active again', async () => {
+  const channel = new MemoryChannel();
+  const older = issueCommand({ agent: AGENT, type: 'deadline', deadline: '2026-12-01T12:00:00+01:00', timezone: 'Europe/Amsterdam', now: t('2026-12-01T08:00:00Z') });
+  const newer = issueCommand({ agent: AGENT, type: 'deadline', deadline: '2026-12-01T13:00:00+01:00', timezone: 'Europe/Amsterdam', now: t('2026-12-01T09:00:00Z') });
+  channel.post(COLAIB, older.text, t('2026-12-01T08:00:00Z'));
+  channel.post(COLAIB, newer.text, t('2026-12-01T09:00:00Z'));
+  await agentRun(channel, t('2026-12-01T09:30:00Z'));
+  assert.match(commandStatus(older.record, channel.records(), { ackAuthors: ACK }).reason, /superseded/);
+  assert.equal((await agentRun(channel, t('2026-12-01T12:00:00Z'))).stopped, true); // 13:00 Amsterdam
+  // After the newer deadline stopped the work and a resume arrives, the old window must not stop it again.
+  const resume = issueCommand({ agent: AGENT, type: 'resume', now: t('2026-12-01T12:05:00Z') });
+  channel.post(COLAIB, resume.text, t('2026-12-01T12:05:00Z'));
+  const later = await agentRun(channel, t('2026-12-01T12:10:00Z'));
+  assert.equal(later.stopped, false);
+  assert.equal(commandStatus(resume.record, channel.records(), { ackAuthors: ACK }).status, 'done');
+});
+
+test('review fix: an untrusted look-alike with the same id does not block the genuine command', async () => {
+  const channel = new MemoryChannel();
+  const real = issueCommand({ agent: AGENT, type: 'resume', id: 'cmd-fixed-1', now: t('2026-12-01T10:05:00Z') });
+  channel.post('someone-else', issueCommand({ agent: AGENT, type: 'resume', id: 'cmd-fixed-1', now: t('2026-12-01T10:00:00Z') }).text, t('2026-12-01T10:00:00Z'));
+  await agentRun(channel, t('2026-12-01T10:01:00Z'));
+  assert.match(commandStatus(real.record, channel.records(), { ackAuthors: ACK }).reason, /unauthorized/);
+  channel.post(COLAIB, real.text, t('2026-12-01T10:05:00Z'));
+  await agentRun(channel, t('2026-12-01T10:06:00Z'));
+  assert.equal(commandStatus(real.record, channel.records(), { ackAuthors: ACK }).status, 'done');
 });

@@ -8,7 +8,7 @@ import { GitHub } from '../src/github.js';
 import { Ledger } from '../src/ledger.js';
 import { fakeFetch, response, pull, SHA_NEW, SHA_OLD } from './fake-github.js';
 
-const tmpLedger = () => new Ledger(join(mkdtempSync(join(tmpdir(), 'colaib-')), 'ledger.json'));
+const tmpLedger = () => new Ledger(join(mkdtempSync(join(tmpdir(), 'colaib-')), 'ledger'));
 const routine = 'trig_01Example';
 
 test('claude dry-run makes no network call and redacts the token', async () => {
@@ -94,4 +94,32 @@ test('codex: live write is blocked outside the allowlist, and posts once inside 
   assert.equal(first.state, 'requested');
   assert.equal(second.duplicate, true);
   assert.equal(fetchImpl.calls.filter((c) => c.method === 'POST').length, 1);
+});
+
+test('ledger claims are exclusive across instances sharing a directory, and never clobber other ids', async () => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'colaib-')), 'ledger');
+  const a = new Ledger(dir);
+  const b = new Ledger(dir); // opened before either claims: the stale-snapshot case
+  assert.equal(a.claim('x-1', { agent: 'claude' }), true);
+  assert.equal(b.claim('x-1', { agent: 'claude' }), false);
+  assert.equal(b.claim('x-2', { agent: 'codex' }), true);
+  a.update('x-1', { state: 'accepted' });
+  assert.equal(new Ledger(dir).get('x-1').state, 'accepted');
+  assert.equal(new Ledger(dir).get('x-2').state, 'requested');
+  assert.throws(() => b.update('x-1', { state: 'failed' }), /not owned/);
+});
+
+test('ledger claim is exclusive across processes', async () => {
+  const { spawn } = await import('node:child_process');
+  const dir = join(mkdtempSync(join(tmpdir(), 'colaib-')), 'ledger');
+  const script = `import('${new URL('../src/ledger.js', import.meta.url).href}').then(({ Ledger }) => process.stdout.write(String(new Ledger(process.argv[1]).claim('race-1', {}))))`;
+  const run = () => new Promise((resolve) => {
+    const child = spawn(process.execPath, ['-e', script, dir]);
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.on('close', () => resolve(out));
+  });
+  const results = await Promise.all(Array.from({ length: 8 }, run));
+  assert.equal(results.filter((r) => r === 'true').length, 1);
+  assert.equal(results.filter((r) => r === 'false').length, 7);
 });

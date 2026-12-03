@@ -40,7 +40,7 @@ const { positionals, values } = parseArgs({
     note: { type: 'string' },
     live: { type: 'boolean', default: false },
     'allow-write': { type: 'string', multiple: true, default: [] },
-    ledger: { type: 'string', default: '.colaib-ledger.json' },
+    ledger: { type: 'string', default: '.colaib-ledger' },
   },
 });
 

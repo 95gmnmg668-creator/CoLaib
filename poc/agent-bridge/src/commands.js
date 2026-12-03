@@ -23,15 +23,19 @@ export function issueCommand({ agent, type, now = new Date(), id = newCommandId(
   return { record, text: renderRecord(record) };
 }
 
-export function commandStatus(command, records, { now = new Date(), ackTimeoutMs = 15 * 60 * 1000 } = {}) {
+// ackAuthors maps an agent name to the logins allowed to write its acks, e.g. { claude: ['claude-bot'] }.
+// Acks from anyone else are not evidence: they are counted in `warnings` and otherwise ignored.
+export function commandStatus(command, records, { now = new Date(), ackTimeoutMs = 15 * 60 * 1000, ackAuthors = {} } = {}) {
+  const allowed = ackAuthors[command.agent] ?? [];
   const acks = records
     .filter((r) => r.kind === 'ack' && r.id === command.id)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  const forged = acks.filter((a) => a.agent !== command.agent);
-  const own = acks.filter((a) => a.agent === command.agent);
+  const own = acks.filter((a) => a.agent === command.agent && allowed.includes(a.source?.author));
+  const ignored = acks.length - own.length;
   const latest = own.at(-1);
   const base = { id: command.id, type: command.type, agent: command.agent, issuedAt: command.issuedAt, history: own.map((a) => `${a.state}@${a.at}`) };
-  if (forged.length) base.warnings = [`ignored ${forged.length} ack(s) from another agent`];
+  if (ignored) base.warnings = [`ignored ${ignored} ack(s) not written by ${command.agent}'s own identity`];
+  if (!allowed.length) base.warnings = [...(base.warnings ?? []), `no ack authors configured for ${command.agent}`];
   if (latest) return { ...base, status: latest.state, reason: latest.reason, at: latest.at };
   const waited = now.getTime() - Date.parse(command.issuedAt);
   return { ...base, status: waited > ackTimeoutMs ? 'not_acknowledged' : 'requested', waitedMs: waited };

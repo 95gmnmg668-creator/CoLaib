@@ -48,11 +48,14 @@ GitHub is already the coordination layer; the owner does not relay messages. CoL
 | Claude scheduled task, GitHub trigger | PR, issue or release events (with filters) | **New** session per event | Same | Same; events beyond hourly caps are dropped |
 | Claude scheduled task, schedule | Cron or one-off | New session | Same | Same |
 | Claude task in a claude.ai project | Schedule | Can **continue an existing thread** | Gets the new message as a turn | Same |
+| Existing Claude cloud session (incl. a routine run) | — | Existing | A message can be **queued** into it with `claude -p --cloud <session-id>` (CLI signed in with claude.ai) | The CLI answers with the session URL; no status or cancel |
 | Claude interactive session | Human | Existing | Only when a person (or an in-session reminder) writes | Archive in the UI = cancelled |
-| Codex in GitHub | `@codex review` / `@codex <task>` comment, or automatic review | New cloud task; follow-ups in the same thread keep context | No; a new mention starts a new task | 👀 reaction while running (transient); review/summary comment at the end; no public status or cancel API |
+| Codex in GitHub | `@codex review` / `@codex <task>` comment, or automatic review | New cloud task; follow-ups in the same thread keep context | No; a new mention starts a new task | 👀 while running (transient); for reviews the connector's summary comment shows `running` → `completed` with the reviewed SHA (verified on PR #2); no status for other tasks, no cancel API |
 
-Consequences: there is no supported way for CoLaib to inject a message into a *running* session or to
-cancel one programmatically. Commands therefore take effect at the agent's next checkpoint, and "stop"
+Consequences: CoLaib can **queue** a message into an existing Claude cloud session through the Claude CLI,
+and push into an interactive local session through Claude Code Channels (see
+[oss-landscape.md](oss-landscape.md)). It can't cancel a cloud run programmatically, and Codex has no
+equivalent at all. Commands therefore take effect at the agent's next checkpoint, and "stop"
 means "stop at the next safe point", acknowledged by the agent.
 
 ## Findings
@@ -85,7 +88,7 @@ means "stop at the next safe point", acknowledged by the agent.
    A label on an issue or PR is the closest "doorbell". Events over the hourly cap are dropped, so a
    schedule or manual retry remains needed as a safety net.
 9. **Codex mention**: `@codex review` starts a review, `@codex <task>` a cloud task. Acceptance is a
-   transient 👀; completion is the summary/review comment. Structured acknowledgements from Codex for
+   transient 👀; for reviews, the edited summary comment carries `status: running` and then `completed` (observed live on PR #2), so review execution *is* observable. Structured acknowledgements from Codex for
    arbitrary CoLaib commands are **not verified** — it would rely on Codex following an AGENTS.md
    instruction to write CoLaib records in its reply.
 10. **Stop/cancel**: no public interface for either agent. Archiving a Claude session in the web UI is the
@@ -113,7 +116,10 @@ Rules implemented in the PoC:
 - **Deadline**: ISO 8601 with explicit offset **and** an IANA timezone; naive times are refused. The
   deadline lives in the channel, so a fresh session after a restart still honours it.
 - **Authorization**: commands are honoured only from trusted authors (CoLaib's own identity); others
-  are rejected with a visible reason. Acks from a different agent are ignored and flagged.
+  are rejected with a visible reason, and that rejection doesn't block a genuine command with the same id.
+  Acks count only from the target agent's own identity, and forged acks are ignored and flagged.
+- **Latest state wins**: a later `withdrawn` beats the original command. Only the newest deadline is the
+  work window; older ones are rejected as superseded and never come back.
 - **Visibility**: duplicates counted and handled once; no ack after a timeout = `not_acknowledged`;
   expired commands rejected; any status older than a threshold is `stale`, much older `offline`.
 - **Dispatch**: at-most-once ledger for wake-ups (routine fire, Codex mention); uncertain outcomes are
@@ -137,12 +143,18 @@ Rules implemented in the PoC:
   instruction in an agent's AGENTS.md/CLAUDE.md. Agents that haven't adopted it still work.
 - **AD-3 Read-only legacy adapter** for existing workflows. Derived items are marked as derived.
 - **AD-4 Read-only by default; writes per explicit repository allowlist.**
-- **AD-5 At-most-once wake-ups, at-least-once commands with idempotent handling.**
+- **AD-5 At-most-once wake-ups, at-least-once commands with idempotent handling.** The ledger claims each
+  dispatch id with an exclusive file create, atomic across processes.
 - **AD-6 Never present stale as live**: every item has a source link, observed time and freshness.
 - **AD-7 Polling first** (ETag), webhooks later if needed.
 - **AD-8 Agents are checkpoint readers.** Commands act at the next checkpoint; no claim of mid-run control.
-- **AD-9 A dedicated CoLaib identity** (GitHub App or bot account) for issuing commands, so agents can
-  authorize by author. Needed because agents in the reference setup share the owner's account.
+- **AD-9 Dedicated identities for CoLaib *and* for each agent** (GitHub App or bot accounts). Commands are
+  honoured only from CoLaib's identity, and acks count only from the target agent's own identity, both in
+  the agent's inbox and in CoLaib's status (Codex review finding). In the reference setup, all of them
+  post as the owner's account, so commands and receipts can't be authenticated there. That's a
+  precondition before using commands with that workflow.
+- **AD-10 Direct Claude channel beside GitHub**: `claude -p --cloud <session-id>` to reach an existing
+  cloud session. GitHub stays the record and the audit trail.
 
 ## Limitations and open questions
 

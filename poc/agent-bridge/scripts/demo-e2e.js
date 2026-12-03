@@ -16,7 +16,7 @@ const log = (line = '') => out.push(line);
 const at = (iso) => new Date(iso);
 
 function show(now, title) {
-  const s = snapshotFromRecords(channel.records(), { now });
+  const s = snapshotFromRecords(channel.records(), { now, ackAuthors: { claude: ['agent'] } });
   log(`### ${now.toISOString()} — ${title}`);
   log(`- open human actions: ${s.humanActions.map((a) => a.id).join(', ') || '—'}`);
   log(`- new results: ${s.results.map((r) => r.id).join(', ') || '—'} · open blockers: ${s.blockers.map((b) => b.id).join(', ') || '—'}`);
@@ -29,6 +29,7 @@ const agent = (now) =>
     records: channel.records(),
     agent: 'claude',
     trusted: [COLAIB],
+    ackAuthors: ['agent'],
     now,
     post: async (body) => channel.post('agent', body, now),
     handlers: {

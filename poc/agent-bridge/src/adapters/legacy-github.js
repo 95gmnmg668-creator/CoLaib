@@ -64,6 +64,9 @@ export function codexReviewExecution(pr, comments) {
   let note;
   if (lastState && lastState.state.status === 'completed' && reviewedSha === headSha && stateAt >= requestedAt) {
     state = 'completed';
+  } else if (lastState && lastState.state.status === 'running' && reviewedSha === headSha) {
+    // The connector edits its summary comment in place and reports "running" while it works.
+    state = 'running';
   } else if (lastRequest && (!lastState || stateAt < requestedAt)) {
     // A request exists without a later receipt. The connector's 👀 reaction is transient, so the
     // only durable evidence is the request itself: it is "requested", not "running".
