@@ -21,6 +21,7 @@ ack.addEventListener('click', () => {
 function returnToMainWindow() {
   main.append(panel);
   returnButton.hidden = true;
+  returnButton.autofocus = false;
   floating = null;
   floatButton.disabled = false;
   floatButton.textContent = openLabel;
@@ -70,6 +71,7 @@ floatButton.addEventListener('click', async () => {
     }, { once: true });
 
     const floatingMain = doc.createElement('main');
+    returnButton.autofocus = true;
     floatingMain.append(panel);
     doc.body.append(floatingMain);
     returnButton.hidden = false;
@@ -77,6 +79,9 @@ floatButton.addEventListener('click', async () => {
     floatButton.textContent = 'Zwevend venster sluiten';
     status.textContent = 'CoLaib staat in het zwevende venster.';
     returnButton.focus();
+    opened.requestAnimationFrame(() => {
+      if (floating === opened && doc.activeElement === doc.body) returnButton.focus();
+    });
   } catch {
     const opened = floating;
     returnToMainWindow();

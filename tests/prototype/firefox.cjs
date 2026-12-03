@@ -26,6 +26,10 @@ async function main() {
         return floatingDocument?.styleSheets.length > 0 &&
           returnControl?.getBoundingClientRect().height > 0 && !returnControl.disabled;
       }, null, { timeout: 5000 });
+      await page.waitForFunction(
+        () => documentPictureInPicture.window?.document.activeElement?.id === 'return',
+        null, { timeout: 5000 }
+      );
       await page.evaluate(() => documentPictureInPicture.window.document.querySelector('#return').click());
       await page.waitForFunction(() => !documentPictureInPicture.window);
     } else {
