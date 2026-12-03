@@ -92,3 +92,10 @@ No writes; no content of the private repository is stored here.
 
 - Firing a Claude routine through its API trigger and the routine acknowledging in a test channel.
 - A Codex task started by a mention in a sandbox repository writing a CoLaib acknowledgement.
+
+## 2026-12-03 — Reject incomplete comment synchronizations
+
+- **Context:** The read-only snapshot could return a partial comment list as if synchronization had finished when its existing page limit was reached. It could also follow an old pagination link after GitHub sent a fresh representation with neither an ETag nor a next link.
+- **Decision:** Treat a reached limit with another page outstanding as a read error. A 304 retains the cached next link. A fresh response replaces the pagination metadata and discards the old cached representation if the server omits its ETag.
+- **Evidence:** The isolated Node suite passed 41/41. Regression tests cover the page limit and the transition from a cached paginated response to a fresh terminal page without an ETag. Existing tests cover unchanged polls and ordinary pagination. All data is simulated.
+- **Review:** Callers receive an error when the comment list cannot be completed within the current page budget. A future UI needs to distinguish this from a successful refresh and may choose how to present the last verified observation.

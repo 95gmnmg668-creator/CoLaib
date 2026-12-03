@@ -27,13 +27,14 @@ export class GitHub {
     const response = await this.fetch(`${this.apiBase}${path}`, { headers });
     if (response.status === 304 && cached) {
       this.stats.notModified += 1;
-      return { data: cached.data, changed: false };
+      return { data: cached.data, changed: false, next: cached.next };
     }
     if (!response.ok) throw new Error(`GitHub GET ${path} failed: ${response.status}`);
     const data = await response.json();
     const etag = response.headers.get('etag');
     const next = /<([^>]+)>;\s*rel="next"/.exec(response.headers.get('link') ?? '')?.[1];
     if (etag) this.cache.set(path, { etag, data, next });
+    else this.cache.delete(path);
     return { data, changed: true, next };
   }
 
@@ -45,9 +46,9 @@ export class GitHub {
     for (let page = 0; current && page < maxPages; page += 1) {
       const result = await this.get(current);
       items.push(...result.data);
-      const next = result.next ?? this.cache.get(current)?.next;
-      current = next ? next.replace(this.apiBase, '') : null;
+      current = result.next ? result.next.replace(this.apiBase, '') : null;
     }
+    if (current) throw new Error(`GitHub pagination limit reached for ${path}`);
     return { data: items };
   }
 

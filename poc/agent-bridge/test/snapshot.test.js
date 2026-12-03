@@ -67,3 +67,44 @@ test('comment reads follow pagination so the newest comments are not missed', as
   const { data } = await github.getAll('/repos/example/demo/issues/1/comments?per_page=100');
   assert.deepEqual(data.map((c) => c.body), ['old', 'new']);
 });
+
+test('a fresh page without an ETag discards an earlier next link', async () => {
+  const calls = [];
+  let reads = 0;
+  const firstPath = '/repos/example/demo/issues/1/comments?per_page=100';
+  const fetchImpl = async (url, { headers }) => {
+    calls.push({ url, etag: headers['if-none-match'] });
+    const firstRead = reads++ === 0;
+    return {
+      status: 200,
+      ok: true,
+      headers: { get: (name) => {
+        if (!firstRead) return null;
+        if (name === 'etag') return '"old"';
+        if (name === 'link') return `<https://api.github.com${firstPath}&page=2>; rel="next"`;
+        return null;
+      } },
+      json: async () => [firstRead ? 'old' : 'fresh'],
+    };
+  };
+  const github = new GitHub({ fetchImpl });
+  await github.get(firstPath);
+  assert.deepEqual(await github.getAll(firstPath), { data: ['fresh'] });
+  await github.get(firstPath);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls.map(({ etag }) => etag), [undefined, '"old"', undefined]);
+});
+
+test('a comment list that exceeds the page budget fails instead of returning partial data', async () => {
+  const firstPath = '/repos/example/demo/issues/1/comments?per_page=100';
+  const fetchImpl = async () => ({
+    status: 200,
+    ok: true,
+    headers: { get: (name) => name === 'link'
+      ? `<https://api.github.com${firstPath}&page=2>; rel="next"`
+      : null },
+    json: async () => ['first-page item'],
+  });
+  const github = new GitHub({ fetchImpl });
+  await assert.rejects(github.getAll(firstPath, 1), /pagination limit reached/);
+});
