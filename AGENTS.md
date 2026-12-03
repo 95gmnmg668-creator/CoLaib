@@ -31,3 +31,14 @@
 - Prefer native semantic HTML controls; use ARIA only where necessary and correctly.
 - Target WCAG 2.2 AA from the start. Ensure keyboard operation, visible focus, logical focus order, accessible names, sufficient contrast, and status communication that does not rely on color alone.
 - Use reusable components and consistent design tokens. Include automated accessibility checks and manual keyboard and assistive-technology validation, including the floating window. Do not claim conformance without evidence.
+
+## Temporary coordination — 3–4 December 2026
+
+Owner-authorized operational agreement, effective until 2026-12-04 12:00 Europe/Amsterdam (11:00 UTC). Read the current main-branch AGENTS.md at the start of each work round, including when working on older branches.
+
+- Only ChatGPT and Codex participate during this window. Do not invoke Claude or assume Claude is available. After the deadline, stop temporary work and report status; await owner confirmation before resuming or adding Claude.
+- ChatGPT coordinates work, reviews existing PRs independently where qualified, performs small repairs and documentation, and prioritizes consolidation into one testable prototype over new features.
+- Codex is reserved for bounded complex implementation, debugging, security/concurrency analysis or technical verification that genuinely requires its environment or specialist capabilities. Do not repeatedly trigger Codex when its usage limit is reached; record deferred work instead. Avoid redundant full-repository scans, repeated unchanged reviews and polling. Use existing CI evidence and targeted tests; stop at acceptance criteria.
+- Before starting, check current PR/head and existing work claims in GitHub; record the responsible agent, scope, exact head and acceptance criteria in the relevant PR or work item. Avoid overlapping edits. On completion record commits, tests actually run, findings and unresolved blockers. Reuse existing work items rather than opening redundant PRs.
+- Keep independent review independent: no agent approves its own changes; verify applicable CI and current head before merging. If independent verification is unavailable, leave the PR open. Preserve owner approval requirements and all permanent safeguards above. No live agent dispatch or changes to other repositories are authorized by this agreement.
+- On first reading, acknowledge these instructions in the next normal development log or PR update (including agent name and time); do not launch a separate expensive task solely to acknowledge. At the deadline, leave a concise handoff with completed work, exact heads, outstanding reviews and blockers.
