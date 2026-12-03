@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+// CoLaib agent bridge, proof of concept. Everything is dry-run unless --live is given.
+//
+//   node src/cli.js snapshot --repo owner/name [--status-issue N] [--owner-name Name]
+//   node src/cli.js claude --routine trig_... --id <dispatch-id> --text "..." [--live]
+//   node src/cli.js codex --repo owner/name --pr N --head <sha> --id <dispatch-id> [--live --allow-write owner/name]
+//
+// Secrets come only from the environment: GITHUB_TOKEN, COLAIB_ROUTINE_TOKEN.
+
+import { parseArgs } from 'node:util';
+import { GitHub } from './github.js';
+import { Ledger } from './ledger.js';
+import { snapshot } from './snapshot.js';
+import { dispatchClaude, dispatchCodex } from './dispatch.js';
+
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    repo: { type: 'string' },
+    'status-issue': { type: 'string' },
+    'owner-name': { type: 'string', multiple: true, default: ['owner'] },
+    routine: { type: 'string' },
+    id: { type: 'string' },
+    text: { type: 'string' },
+    pr: { type: 'string' },
+    head: { type: 'string' },
+    note: { type: 'string' },
+    live: { type: 'boolean', default: false },
+    'allow-write': { type: 'string', multiple: true, default: [] },
+    ledger: { type: 'string', default: '.colaib-ledger.json' },
+  },
+});
+
+const command = positionals[0];
+const print = (value) => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+
+try {
+  if (command === 'snapshot') {
+    const github = new GitHub({ token: process.env.GITHUB_TOKEN });
+    print(await snapshot(github, { repo: values.repo, statusIssue: values['status-issue'], ownerNames: values['owner-name'] }));
+  } else if (command === 'claude') {
+    print(
+      await dispatchClaude({
+        routineId: values.routine,
+        token: process.env.COLAIB_ROUTINE_TOKEN,
+        text: values.text,
+        dispatchId: values.id,
+        ledger: new Ledger(values.ledger),
+        dryRun: !values.live,
+      }),
+    );
+  } else if (command === 'codex') {
+    const allow = values['allow-write'];
+    const github = new GitHub({ token: process.env.GITHUB_TOKEN, allowWrite: values.live && allow.length > 0, writeAllowlist: allow });
+    print(
+      await dispatchCodex({
+        github,
+        repo: values.repo,
+        pr: Number(values.pr),
+        expectedHeadSha: values.head,
+        note: values.note ?? '',
+        dispatchId: values.id,
+        ledger: new Ledger(values.ledger),
+        dryRun: !values.live,
+      }),
+    );
+  } else {
+    process.stderr.write('usage: cli.js snapshot|claude|codex [options] (see header of src/cli.js)\n');
+    process.exitCode = 2;
+  }
+} catch (error) {
+  process.stderr.write(`error: ${error.message}\n`);
+  process.exitCode = 1;
+}

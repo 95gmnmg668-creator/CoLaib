@@ -1,0 +1,12 @@
+{
+  "name": "@colaib/agent-bridge-poc",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Proof of concept: two-way communication between CoLaib and existing Claude/Codex routines (issue #1).",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}

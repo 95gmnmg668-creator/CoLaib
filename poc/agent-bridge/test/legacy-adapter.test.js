@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { codexReviewExecution, reviewResult, ownerActionsFromStatus, ownerSection } from '../src/adapters/legacy-github.js';
+import { comment, codexState, pull, SHA_OLD, SHA_NEW } from './fake-github.js';
+
+test('request without receipt is "requested", never "running"', () => {
+  const pr = pull(7, SHA_NEW);
+  const exec = codexReviewExecution(pr, [comment(1, `@codex review\nHead: ${SHA_NEW}`, '2026-12-01T10:00:00Z')]);
+  assert.equal(exec.state, 'requested');
+  assert.equal(exec.derived, true);
+});
+
+test('receipt on the exact head after the request is "completed"', () => {
+  const pr = pull(7, SHA_NEW);
+  const exec = codexReviewExecution(pr, [
+    comment(1, '@codex review', '2026-12-01T10:00:00Z'),
+    comment(2, codexState(SHA_NEW), '2026-12-01T10:05:00Z', 'chatgpt-codex-connector[bot]'),
+  ]);
+  assert.equal(exec.state, 'completed');
+  assert.deepEqual(exec.findings, { any: false, unresolved: false });
+  assert.equal(reviewResult(pr, exec).kind, 'result');
+});
+
+test('a review of an older head does not count for the current head', () => {
+  const pr = pull(7, SHA_NEW);
+  const exec = codexReviewExecution(pr, [
+    comment(1, '@codex review', '2026-12-01T10:00:00Z'),
+    comment(2, codexState(SHA_OLD), '2026-12-01T10:05:00Z', 'chatgpt-codex-connector[bot]'),
+  ]);
+  assert.equal(exec.state, 'unknown');
+  assert.match(exec.note, /older head/);
+  assert.equal(reviewResult(pr, exec), null);
+});
+
+test('a new request after an old receipt is "requested" again', () => {
+  const pr = pull(7, SHA_NEW);
+  const exec = codexReviewExecution(pr, [
+    comment(2, codexState(SHA_OLD), '2026-12-01T10:05:00Z', 'chatgpt-codex-connector[bot]'),
+    comment(3, '@codex review', '2026-12-01T11:00:00Z'),
+  ]);
+  assert.equal(exec.state, 'requested');
+});
+
+test('unresolved findings are not a result; changes-requested label is a blocker, not a human action', () => {
+  const pr = pull(7, SHA_NEW, ['review: wijzigingen']);
+  const exec = codexReviewExecution(pr, [comment(2, codexState(SHA_NEW, { findings: true, unresolved: true }), '2026-12-01T10:05:00Z')]);
+  const derived = reviewResult(pr, exec);
+  assert.equal(derived.kind, 'blocker');
+});
+
+test('owner section of a pinned status comment yields incomplete, stable human actions', () => {
+  const section = ownerSection(['Alex']);
+  const body = ['<!-- claude-status:v1 -->', '## Nu', '- building', '## Wacht op Alex', '- Decide A', '- Approve package B', '## Daarna', '- later'].join('\n');
+  const first = ownerActionsFromStatus(comment(9, body, '2026-12-01T10:00:00Z'), { section });
+  const again = ownerActionsFromStatus(comment(9, body, '2026-12-01T12:00:00Z'), { section });
+  assert.deepEqual(first.map((a) => a.what), ['Decide A', 'Approve package B']);
+  assert.deepEqual(first.map((a) => a.id), again.map((a) => a.id));
+  assert.deepEqual(first[0].incomplete, ['why', 'next']);
+});
+
+test('comments without the status marker are ignored', () => {
+  assert.deepEqual(ownerActionsFromStatus(comment(9, '## Wacht op Alex\n- x', '2026-12-01T10:00:00Z')), []);
+});
+
+test('bold-line section titles are recognised and end at the next bold title', () => {
+  const body = ['<!-- claude-status:v1 -->', '**Open PRs**', '- #1 building', '**Bij Alex**', '- Run the migration', '', '**Volgende stap:** merge'].join('\n');
+  const actions = ownerActionsFromStatus(comment(9, body, '2026-12-01T10:00:00Z'), { section: ownerSection(['Alex']) });
+  assert.deepEqual(actions.map((a) => a.what), ['Run the migration']);
+});
