@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { snapshot } from '../src/snapshot.js';
+import { snapshotFromRecords } from '../src/view.js';
 import { GitHub } from '../src/github.js';
 import { renderRecord } from '../src/protocol.js';
 import { fakeFetch, comment, codexState, pull, SHA_NEW } from './fake-github.js';
@@ -66,4 +67,25 @@ test('comment reads follow pagination so the newest comments are not missed', as
   const github = new GitHub({ fetchImpl });
   const { data } = await github.getAll('/repos/example/demo/issues/1/comments?per_page=100');
   assert.deepEqual(data.map((c) => c.body), ['old', 'new']);
+});
+
+test('execution freshness uses the signal time and falls back to the source for legacy records', () => {
+  const execution = {
+    kind: 'execution', agent: 'claude', state: 'running',
+    source: { updatedAt: '2026-12-01T10:59:00Z' },
+  };
+  const records = [
+    { ...execution, id: 'older-signal', at: '2026-12-01T10:00:00Z' },
+    { ...execution, id: 'legacy-signal' },
+    { ...execution, id: 'future-signal', at: '2026-12-01T11:01:00Z' },
+    { ...execution, id: 'invalid-signal', at: 'unknown' },
+  ];
+  const laterPoll = snapshotFromRecords(records, { now: new Date('2026-12-01T11:00:00Z') });
+  assert.deepEqual(Object.fromEntries(laterPoll.executions.map(({ id, freshness }) => [id, freshness])), {
+    'older-signal': 'stale',
+    'legacy-signal': 'fresh',
+    'future-signal': 'unknown',
+    'invalid-signal': 'unknown',
+  });
+  assert.equal(laterPoll.live, false);
 });

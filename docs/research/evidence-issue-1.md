@@ -92,3 +92,10 @@ No writes; no content of the private repository is stored here.
 
 - Firing a Claude routine through its API trigger and the routine acknowledging in a test channel.
 - A Codex task started by a mention in a sandbox repository writing a CoLaib acknowledgement.
+
+## 2026-12-03 — Preserve the age of an execution signal
+
+- **Context:** The read model calculated execution freshness from the enclosing comment's edit time even when the execution supplied its own timestamp. Editing a comment could make an older execution signal appear fresh.
+- **Decision:** Prefer the execution's explicit signal time and use the source timestamp for older records that omit it. Invalid or future timestamps yield unknown freshness. Compare against the time the read completes so records arriving during the read are not treated as future merely because they arrived after it started.
+- **Evidence:** The isolated Node suite passed 40/40. A regression check uses fictitious data for an older signal inside a recently updated comment, legacy source times and invalid or future signals. The output remains a snapshot with `live: false`.
+- **Review:** Agent and provider clocks can disagree. The PoC does not authenticate execution timestamps or infer whether the observed agent is still running.
