@@ -1,7 +1,7 @@
 # Research: two-way communication with existing Claude and Codex routines
 
 Issue: #1 · Status: proof of concept, **recommendation pending owner approval** · Date: 3 December 2026
-Evidence: [evidence-issue-1.md](evidence-issue-1.md) · Code: [`poc/agent-bridge`](../../poc/agent-bridge)
+Evidence: [evidence-issue-1.md](evidence-issue-1.md) · Existing solutions: [oss-landscape.md](oss-landscape.md) · Code: [`poc/agent-bridge`](../../poc/agent-bridge)
 
 ## Question
 
@@ -18,6 +18,10 @@ API trigger, `@codex` mention), never as the message channel itself. Show only w
 an acknowledgement; anything else is "requested", "not acknowledged", "stale" or "unknown".
 
 The existing reference workflow keeps running unchanged; CoLaib reads it through a read-only adapter.
+
+No existing open-source product reaches cloud routines or Codex in GitHub; they all host or attach to
+local sessions. CoLaib therefore builds only this thin layer and reuses first-party mechanisms and,
+optionally later, adapters (Claude Code Channels, WorkerDeck). See [oss-landscape.md](oss-landscape.md).
 
 ## Reference workflow (unchanged, read-only)
 
