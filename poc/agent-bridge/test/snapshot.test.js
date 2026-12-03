@@ -33,6 +33,7 @@ test('snapshot merges native and legacy signals into independent lists, never "l
   const github = new GitHub({ fetchImpl: fakeFetch(routes()) });
   const snap = await snapshot(github, { repo: 'example/demo', statusIssue: 1, ownerNames: ['Alex'] });
   assert.equal(snap.live, false);
+  assert.deepEqual(snap.openPulls, { scanned: 1, hasMore: false });
   assert.deepEqual(snap.humanActions.map((a) => a.id).sort(), ['approve-ux', snap.humanActions.find((a) => a.derived).id].sort());
   assert.equal(snap.results.length, 1);
   assert.equal(snap.blockers.length, 0);
@@ -66,4 +67,123 @@ test('comment reads follow pagination so the newest comments are not missed', as
   const github = new GitHub({ fetchImpl });
   const { data } = await github.getAll('/repos/example/demo/issues/1/comments?per_page=100');
   assert.deepEqual(data.map((c) => c.body), ['old', 'new']);
+});
+
+test('a fresh page without an ETag discards an earlier next link', async () => {
+  const calls = [];
+  let reads = 0;
+  const firstPath = '/repos/example/demo/issues/1/comments?per_page=100';
+  const fetchImpl = async (url, { headers }) => {
+    calls.push({ url, etag: headers['if-none-match'] });
+    const firstRead = reads++ === 0;
+    return {
+      status: 200,
+      ok: true,
+      headers: { get: (name) => {
+        if (!firstRead) return null;
+        if (name === 'etag') return '"old"';
+        if (name === 'link') return `<https://api.github.com${firstPath}&page=2>; rel="next"`;
+        return null;
+      } },
+      json: async () => [firstRead ? 'old' : 'fresh'],
+    };
+  };
+  const github = new GitHub({ fetchImpl });
+  await github.get(firstPath);
+  assert.deepEqual(await github.getAll(firstPath), { data: ['fresh'] });
+  await github.get(firstPath);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls.map(({ etag }) => etag), [undefined, '"old"', undefined]);
+});
+
+test('a comment list that exceeds the page budget fails instead of returning partial data', async () => {
+  const firstPath = '/repos/example/demo/issues/1/comments?per_page=100';
+  const fetchImpl = async () => ({
+    status: 200,
+    ok: true,
+    headers: { get: (name) => name === 'link'
+      ? `<https://api.github.com${firstPath}&page=2>; rel="next"`
+      : null },
+    json: async () => ['first-page item'],
+  });
+  const github = new GitHub({ fetchImpl });
+  await assert.rejects(github.getAll(firstPath, 1), /pagination limit reached/);
+});
+
+test('snapshot reports additional open PRs even when the first page is unchanged', async () => {
+  const pullsPath = '/repos/example/demo/pulls?state=open&per_page=10';
+  const baseFetch = fakeFetch(routes());
+  const github = new GitHub({ fetchImpl: async (url, init) => {
+    const response = await baseFetch(url, init);
+    if (!url.endsWith(pullsPath) || response.status !== 200) return response;
+    const cacheHeader = response.headers.get('etag');
+    return {
+      ...response,
+      headers: { get: (name) => {
+        if (name === 'link') return `<https://api.github.com${pullsPath}&page=2>; rel="next"`;
+        if (name === 'etag') return cacheHeader;
+        return null;
+      } },
+    };
+  } });
+  const first = await snapshot(github, { repo: 'example/demo' });
+  const cached = await snapshot(github, { repo: 'example/demo' });
+  assert.deepEqual(first.openPulls, { scanned: 1, hasMore: true });
+  assert.deepEqual(cached.openPulls, first.openPulls);
+  assert.ok(cached.stats.notModified > first.stats.notModified);
+  assert.equal(baseFetch.calls.some(({ path }) => path.endsWith('&page=2')), false);
+});
+
+test('a stalled GitHub read reports a timeout and the next snapshot can succeed', async () => {
+  const fixtures = fakeFetch(routes());
+  let stalled = true;
+  const github = new GitHub({
+    readTimeoutMs: 20,
+    fetchImpl: (url, init) => {
+      if (!stalled) return fixtures(url, init);
+      return new Promise((_, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+      });
+    },
+  });
+  const keepAlive = setTimeout(() => {}, 1000);
+  try {
+    await assert.rejects(snapshot(github, { repo: 'example/demo' }), /GitHub GET .*timed out/);
+    stalled = false;
+    const recovered = await snapshot(github, { repo: 'example/demo' });
+    assert.equal(recovered.results.length, 1);
+    assert.deepEqual(recovered.openPulls, { scanned: 1, hasMore: false });
+  } finally {
+    clearTimeout(keepAlive);
+  }
+});
+
+test('pagination stays within the configured API origin and path', async () => {
+  const apiBase = 'https://github.example.test/api/v3';
+  const firstPath = '/repos/example/demo/issues/1/comments';
+  for (const [next, accepted] of [
+    [`${apiBase}${firstPath}?page=2`, true],
+    ['?page=2', true],
+    ['https://another.example.test/api/v3/items?page=2', false],
+    ['https://github.example.test/outside/items?page=2', false],
+  ]) {
+    const targets = [];
+    const github = new GitHub({ apiBase, fetchImpl: async (url) => {
+      targets.push(url);
+      const first = targets.length === 1;
+      return {
+        status: 200,
+        ok: true,
+        headers: { get: (name) => first && name === 'link' ? `<${next}>; rel="next"` : null },
+        json: async () => [first ? 'first item' : 'next item'],
+      };
+    } });
+    if (accepted) {
+      assert.deepEqual(await github.getAll(firstPath), { data: ['first item', 'next item'] });
+      assert.deepEqual(targets, [apiBase + firstPath, `${apiBase}${firstPath}?page=2`]);
+    } else {
+      await assert.rejects(github.getAll(firstPath), /Invalid GitHub pagination link/);
+      assert.deepEqual(targets, [apiBase + firstPath]);
+    }
+  }
 });

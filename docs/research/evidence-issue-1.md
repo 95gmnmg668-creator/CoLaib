@@ -92,3 +92,13 @@ No writes; no content of the private repository is stored here.
 
 - Firing a Claude routine through its API trigger and the routine acknowledging in a test channel.
 - A Codex task started by a mention in a sandbox repository writing a CoLaib acknowledgement.
+
+## 2026-12-03 — Reject incomplete comment synchronizations
+
+- **Context:** The read-only snapshot could return a partial comment list as if synchronization had finished when its existing page limit was reached. It could also follow an old pagination link after GitHub sent a fresh representation with neither an ETag nor a next link.
+- **Decision:** Treat a reached limit with another page outstanding as a read error. A 304 retains the cached next link. A fresh response replaces the pagination metadata and discards the old cached representation if the server omits its ETag.
+- **Evidence:** The isolated Node suite passed 41/41. Regression tests cover the page limit and the transition from a cached paginated response to a fresh terminal page without an ETag. Existing tests cover unchanged polls and ordinary pagination. All data is simulated.
+- **Review:** Callers receive an error when the comment list cannot be completed within the current page budget. A future UI needs to distinguish this from a successful refresh and may choose how to present the last verified observation.
+- **Snapshot coverage follow-up:** The snapshot now exposes `openPulls.scanned` and `openPulls.hasMore`. The open-PR scan remains intentionally bounded to the requested first page. The next-page flag distinguishes that scope from a complete open-PR list and survives a conditional 304 response. The local suite passed 42/42, including complete and partial synthetic lists and an unchanged poll without requesting a second PR page.
+- **Stalled read follow-up:** Give each GitHub GET a ten-second timeout by default. A timed-out request rejects the synchronization with an explicit read error; the next poll can try again. This is a per-request timeout, not a deadline for the whole paginated snapshot. POST behavior and the send ledger are outside this change. The local suite passed 43/43, including a simulated stalled read followed by a successful poll.
+- **Pagination origin follow-up:** Resolve each next-page link against the current request and require the configured API origin and base path before issuing another GET. Support absolute links and current-page-relative links. Reject unexpected links as a failed synchronization. The local suite passed 44/44, with synthetic fixtures for same-API links, a different origin and a path outside the configured API.
