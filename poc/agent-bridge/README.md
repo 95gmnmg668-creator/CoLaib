@@ -30,3 +30,15 @@ node src/cli.js command --agent claude --type deadline \
   --deadline 2026-12-04T18:00:00+01:00 --timezone Europe/Amsterdam   # dry-run
 node src/cli.js status --repo owner/name --issue N --ack-author claude=claude-bot   # read a test channel
 ```
+
+## Offline first-agent rehearsal
+
+Run from the repository root with Node 22 or later:
+
+```sh
+node poc/agent-bridge/scripts/rehearse-offline.js --request-id first-rehearsal
+```
+
+The script feeds the same fictitious counting task to locally simulated Claude and Codex transports. It reports a fixture SHA-256, simulated send status, any receipt and the result for each agent. Reuse an ID to check duplicate suppression, or use a new ID with `--scenario no-receipt` or `--scenario timeout`. The default ledger is local at `.colaib-ledger/offline`. No provider credentials or sandbox access are needed.
+
+The read-only **Agent bridge PoC checks** workflow also runs the test suite and the rehearsal. The report demonstrates local behavior only. Real agent authorship, sandbox permissions and a persistent register shared by workflow runners still need independent validation before a live test.
