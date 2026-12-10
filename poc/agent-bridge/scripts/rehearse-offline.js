@@ -1,15 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { parseArgs } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { dispatchClaude, dispatchCodex } from '../src/dispatch.js';
 import { Ledger } from '../src/ledger.js';
 
 const fixture = readFileSync(new URL('../fixtures/taken.json', import.meta.url));
 const fixtureSha256 = createHash('sha256').update(fixture).digest('hex');
+// The expected tally is fixed independently of the simulated agents' counting loop.
+const expectedCounts = { Ada: 4, Bram: 4, Cleo: 2 };
 const options = {
   'request-id': { type: 'string' },
   ledger: { type: 'string', default: '.colaib-ledger/offline' },
   scenario: { type: 'string', default: 'success' },
+  format: { type: 'string', default: 'json' },
 };
 
 async function rehearse(agent, requestId, scenario, ledger) {
@@ -67,6 +70,39 @@ async function rehearse(agent, requestId, scenario, ledger) {
   };
 }
 
+function renderReport({ requestId, fixtureSha256, runs }) {
+  const expected = Object.entries(expectedCounts).map(([owner, count]) => `${owner} ${count}`).join(', ');
+  const lines = [
+    '# CoLaib · offline proefverslag',
+    '',
+    'Deze gegevens komen uit gesimuleerde agentruns.',
+    '',
+    `- Verzoek: \`${requestId}\``,
+    `- Fixture SHA-256: \`${fixtureSha256}\``,
+    `- Verwachte open taken: ${expected}.`,
+    '',
+    '| Agent | Verzending | Ontvangst | Resultaat | Nieuwe verzendpogingen |',
+    '| --- | --- | --- | --- | ---: |',
+  ];
+  for (const run of runs) {
+    const agent = run.agent === 'claude' ? 'Claude' : 'Codex';
+    const sent = run.sent === 'confirmed' ? 'Bevestigd' : 'Onbekend';
+    const receipt = run.receipt ? 'Bevestigd' : 'Onbekend';
+    let result = 'Onbekend';
+    if (run.result) {
+      const countsMatch = isDeepStrictEqual(run.result.counts, expectedCounts);
+      const requestMatches = run.result.agent === run.agent &&
+        run.result.requestId === requestId && run.result.fixtureSha256 === fixtureSha256;
+      result = countsMatch && requestMatches ? 'Gecontroleerd en correct' : 'Wijkt af';
+    }
+    lines.push(`| ${agent} | ${sent} | ${receipt} | ${result} | ${run.simulatedSends} |`);
+  }
+  if (runs.some(run => run.duplicate)) {
+    lines.push('', 'Bestaand verzoek teruggelezen. Voor dezelfde agent en hetzelfde verzoek-ID is niets opnieuw verstuurd.');
+  }
+  return lines.join('\n');
+}
+
 try {
   const { values } = parseArgs({ options });
   const requestId = values['request-id'];
@@ -76,12 +112,16 @@ try {
   if (!['success', 'no-receipt', 'timeout'].includes(values.scenario)) {
     throw new Error('--scenario must be success, no-receipt or timeout');
   }
+  if (!['json', 'markdown'].includes(values.format)) {
+    throw new Error('--format must be json or markdown');
+  }
   const ledger = new Ledger(values.ledger);
   const runs = [];
   for (const agent of ['claude', 'codex']) {
     runs.push(await rehearse(agent, requestId, values.scenario, ledger));
   }
-  console.log(JSON.stringify({ mode: 'offline', requestId, fixtureSha256, runs }, null, 2));
+  const report = { mode: 'offline', requestId, fixtureSha256, runs };
+  console.log(values.format === 'markdown' ? renderReport(report) : JSON.stringify(report, null, 2));
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

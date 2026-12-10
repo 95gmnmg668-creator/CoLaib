@@ -59,3 +59,17 @@ test('offline CLI correlates both simulated replies and persists evidence across
   assert.equal(interrupted.simulatedSends, 0);
   assert.equal(interrupted.sent, 'unknown');
 });
+
+test('Markdown report keeps missing receipt and an unknown send distinct', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'colaib-report-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const report = (id, scenario) => execFileSync(process.execPath, [
+    script, '--ledger', dir, '--request-id', id, '--scenario', scenario, '--format', 'markdown',
+  ], { encoding: 'utf8' });
+
+  assert.match(report('partial', 'no-receipt'), /Claude \| Bevestigd \| Onbekend \| Gecontroleerd en correct \| 1/);
+  assert.match(report('timeout', 'timeout'), /Codex \| Onbekend \| Onbekend \| Onbekend \| 1/);
+  const reopened = report('timeout', 'success');
+  assert.match(reopened, /Codex \| Onbekend \| Onbekend \| Onbekend \| 0/);
+  assert.match(reopened, /niets opnieuw verstuurd/);
+});

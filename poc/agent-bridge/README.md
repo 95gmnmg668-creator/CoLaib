@@ -42,3 +42,5 @@ node poc/agent-bridge/scripts/rehearse-offline.js --request-id first-rehearsal
 The script feeds the same fictitious counting task to locally simulated Claude and Codex transports. It reports a fixture SHA-256, simulated send status, any receipt and the result for each agent. Reuse an ID to check duplicate suppression, or use a new ID with `--scenario no-receipt` or `--scenario timeout`. The default ledger is local at `.colaib-ledger/offline`. No provider credentials or sandbox access are needed.
 
 The read-only **Agent bridge PoC checks** workflow also runs the test suite and the rehearsal. The report demonstrates local behavior only. Real agent authorship, sandbox permissions and a persistent register shared by workflow runners still need independent validation before a live test.
+
+Add `--format markdown` for a Dutch report you can paste into a GitHub issue. It shows each simulated send, receipt and checked result on one line. JSON remains the default.
