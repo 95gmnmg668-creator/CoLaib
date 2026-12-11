@@ -139,25 +139,30 @@ Rules implemented in the PoC:
 | Stale, duplicates, retries, unauthorized, offline visible | Met (simulated) | AT5 |
 | Minimal end-to-end with both agent environments | **Not yet live.** Blockers and the plan are below | demo, live read-only check |
 
-## Architecture decisions (proposals, for owner approval)
+## Architecture decisions
 
-- **AD-1 GitHub is the transport and the audit trail.** No new server for the MVP.
-- **AD-2 Record protocol in comments** (table above). Adopted through a short compatibility
+Owner decisions of 11 December 2026: AD-1 … AD-8 approved ([#1](https://github.com/95gmnmg668-creator/CoLaib/issues/1#issuecomment-7635274031)), AD-9 approved via GitHub Apps at no cost ([#1](https://github.com/95gmnmg668-creator/CoLaib/issues/1#issuecomment-7635336292)), AD-10 deferred ([#1](https://github.com/95gmnmg668-creator/CoLaib/issues/1#issuecomment-7635346321)).
+
+- **AD-1 (approved) GitHub is the transport and the audit trail.** No new server for the MVP.
+- **AD-2 (approved) Record protocol in comments** (table above). Adopted through a short compatibility
   instruction in an agent's AGENTS.md/CLAUDE.md. Agents that haven't adopted it still work.
-- **AD-3 Read-only legacy adapter** for existing workflows. Derived items are marked as derived.
-- **AD-4 Read-only by default; writes per explicit repository allowlist.**
-- **AD-5 At-most-once wake-ups, at-least-once commands with idempotent handling.** The ledger claims each
+- **AD-3 (approved) Read-only legacy adapter** for existing workflows. Derived items are marked as derived.
+- **AD-4 (approved) Read-only by default; writes per explicit repository allowlist.**
+- **AD-5 (approved) At-most-once wake-ups, at-least-once commands with idempotent handling.** The ledger claims each
   dispatch id with an exclusive file create, atomic across processes.
-- **AD-6 Never present stale as live**: every item has a source link, observed time and freshness.
-- **AD-7 Polling first** (ETag), webhooks later if needed.
-- **AD-8 Agents are checkpoint readers.** Commands act at the next checkpoint; no claim of mid-run control.
-- **AD-9 Dedicated identities for CoLaib *and* for each agent** (GitHub App or bot accounts). Commands are
+- **AD-6 (approved) Never present stale as live**: every item has a source link, observed time and freshness.
+- **AD-7 (approved) Polling first** (ETag), webhooks later if needed.
+- **AD-8 (approved) Agents are checkpoint readers.** Commands act at the next checkpoint; no claim of mid-run control.
+- **AD-9 (approved) Dedicated identities for CoLaib *and* for each agent** (GitHub App or bot accounts). Commands are
   honoured only from CoLaib's identity, and acks count only from the target agent's own identity, both in
   the agent's inbox and in CoLaib's status (Codex review finding). In the reference setup, all of them
   post as the owner's account, so commands and receipts can't be authenticated there. That's a
   precondition before using commands with that workflow.
-- **AD-10 Direct Claude channel beside GitHub**: `claude -p --cloud <session-id>` to reach an existing
+  *Decision:* identities through GitHub Apps (`name[bot]`), not extra user accounts; free options only.
+  Until then, commands stay off in the reference workflow.
+- **AD-10 (deferred) Direct Claude channel beside GitHub**: `claude -p --cloud <session-id>` to reach an existing
   cloud session. GitHub stays the record and the audit trail.
+  *Decision:* not part of the MVP (experimental, uses plan usage). To be revisited if GitHub proves too slow or limited.
 
 ## Limitations and open questions
 
