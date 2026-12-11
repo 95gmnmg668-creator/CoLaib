@@ -1,6 +1,7 @@
 name: Agent bridge PoC checks
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - 'poc/agent-bridge/**'
@@ -23,3 +24,6 @@ jobs:
       - name: Run simulated agent bridge tests
         working-directory: poc/agent-bridge
         run: npm test
+      - name: Run the offline rehearsal
+        working-directory: poc/agent-bridge
+        run: node scripts/rehearse-offline.js --request-id ci-rehearsal
