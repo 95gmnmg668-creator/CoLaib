@@ -55,6 +55,24 @@ export class Ledger {
     return true;
   }
 
+  // Outcome read back from the provider (e.g. a workflow run). Derived from external evidence, so any
+  // instance may record it; writing the same evidence twice is harmless. Atomic replace.
+  recordResult(id, result) {
+    const path = `${this.file(id)}.result`;
+    const tmp = `${path}.${randomUUID()}.tmp`;
+    writeFileSync(tmp, `${JSON.stringify({ ...result, recordedAt: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+    renameSync(tmp, path);
+  }
+
+  result(id) {
+    try {
+      return JSON.parse(readFileSync(`${this.file(id)}.result`, 'utf8'));
+    } catch (error) {
+      if (error.code === 'ENOENT') return undefined;
+      throw error;
+    }
+  }
+
   update(id, patch) {
     if (!this.owned.has(id)) throw new Error(`ledger entry ${id} is not owned by this instance`);
     const next = { ...this.get(id), ...patch, updatedAt: new Date().toISOString() };
