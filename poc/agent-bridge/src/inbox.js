@@ -57,7 +57,7 @@ function resolveCommands(records, { agent, trusted }) {
 export function planInbox(records, { agent, trusted, ackAuthors, now = new Date() }) {
   if (!Array.isArray(ackAuthors) || !ackAuthors.length) throw new Error('ackAuthors is required: acks are only evidence from known authors');
   const acks = latestAcks(records, { agent, ackAuthors });
-  const plan = { process: [], acks: [], stop: null, deadline: null, duplicates: 0 };
+  const plan = { process: [], acks: [], stop: null, explicitStops: [], deadline: null, duplicates: 0 };
   const commands = resolveCommands(records, { agent, trusted });
 
   // Only the most recently issued, authorized, not-withdrawn deadline is the work window.
@@ -88,8 +88,10 @@ export function planInbox(records, { agent, trusted, ackAuthors, now = new Date(
     }
     // "received" is written before acting, so CoLaib can show that the agent saw the command.
     if (!previous) plan.acks.push(ack(command, 'received', { agent, now }));
-    if (command.type === 'stop') plan.stop = command;
-    else if (command.type === 'deadline') plan.deadline = command;
+    if (command.type === 'stop') {
+      plan.stop = command;
+      plan.explicitStops.push(command);
+    } else if (command.type === 'deadline') plan.deadline = command;
     else plan.process.push(command);
   }
 
@@ -115,7 +117,12 @@ export async function checkpoint({ records, agent, trusted, ackAuthors, now = ne
 
   if (plan.stop) {
     const effect = await safeStop(plan.stop);
-    await write(ack(plan.stop, 'stopped', { agent, now, effect, reason: plan.stop.type === 'deadline' ? 'deadline passed' : undefined }));
+    const stoppedCommands = plan.explicitStops.length ? plan.explicitStops : [plan.stop];
+    for (const command of stoppedCommands) {
+      await write(ack(command, 'stopped', {
+        agent, now, effect, reason: command.type === 'deadline' ? 'deadline passed' : undefined,
+      }));
+    }
     return { stopped: true, plan, writes };
   }
   for (const command of plan.process) {

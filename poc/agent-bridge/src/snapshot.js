@@ -28,7 +28,7 @@ export async function snapshot(github, { repo, statusIssue, ownerNames = ['owner
     }
   }
 
-  const { data: pulls } = await github.get(`/repos/${owner}/${name}/pulls?state=open&per_page=${maxPulls}`);
+  const { data: pulls, next: moreOpenPulls } = await github.get(`/repos/${owner}/${name}/pulls?state=open&per_page=${maxPulls}`);
   for (const pr of pulls) {
     collect(pr.body, { url: pr.html_url, updatedAt: pr.updated_at, pr: pr.number });
     const { data: comments } = await github.getAll(`/repos/${owner}/${name}/issues/${pr.number}/comments?per_page=100`);
@@ -41,5 +41,11 @@ export async function snapshot(github, { repo, statusIssue, ownerNames = ['owner
     if (derived) records.push(derived);
   }
 
-  return { repo, ...snapshotFromRecords(records, { ackAuthors }), invalid, stats: { ...github.stats } };
+  return {
+    repo,
+    ...snapshotFromRecords(records, { ackAuthors }),
+    openPulls: { scanned: pulls.length, hasMore: Boolean(moreOpenPulls) },
+    invalid,
+    stats: { ...github.stats },
+  };
 }
