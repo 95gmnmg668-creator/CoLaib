@@ -1,0 +1,72 @@
+// Minimal GitHub REST client for the proof of concept.
+// - Read-only by default. Writes require allowWrite AND the repository in writeAllowlist.
+// - Conditional requests (ETag): an unchanged resource answers 304, which GitHub does not count
+//   against the primary rate limit. This makes frequent read polling affordable.
+
+export class GitHub {
+  constructor({ token, fetchImpl = globalThis.fetch, allowWrite = false, writeAllowlist = [], apiBase = 'https://api.github.com' } = {}) {
+    this.token = token;
+    this.fetch = fetchImpl;
+    this.allowWrite = allowWrite;
+    this.writeAllowlist = new Set(writeAllowlist.map((r) => r.toLowerCase()));
+    this.apiBase = apiBase;
+    this.cache = new Map(); // path -> { etag, data }
+    this.stats = { requests: 0, notModified: 0 };
+  }
+
+  headers(extra = {}) {
+    const headers = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', ...extra };
+    if (this.token) headers.authorization = `Bearer ${this.token}`;
+    return headers;
+  }
+
+  async get(path) {
+    const cached = this.cache.get(path);
+    const headers = this.headers(cached?.etag ? { 'if-none-match': cached.etag } : {});
+    this.stats.requests += 1;
+    const response = await this.fetch(`${this.apiBase}${path}`, { headers });
+    if (response.status === 304 && cached) {
+      this.stats.notModified += 1;
+      return { data: cached.data, changed: false };
+    }
+    if (!response.ok) throw new Error(`GitHub GET ${path} failed: ${response.status}`);
+    const data = await response.json();
+    const etag = response.headers.get('etag');
+    const next = /<([^>]+)>;\s*rel="next"/.exec(response.headers.get('link') ?? '')?.[1];
+    if (etag) this.cache.set(path, { etag, data, next });
+    return { data, changed: true, next };
+  }
+
+  // Follows rel="next" links (bounded). Long-running coordination issues easily exceed one page;
+  // reading only the first page silently misses the newest comments.
+  async getAll(path, maxPages = 20) {
+    const items = [];
+    let current = path;
+    for (let page = 0; current && page < maxPages; page += 1) {
+      const result = await this.get(current);
+      items.push(...result.data);
+      const next = result.next ?? this.cache.get(current)?.next;
+      current = next ? next.replace(this.apiBase, '') : null;
+    }
+    return { data: items };
+  }
+
+  assertWritable(repo) {
+    if (!this.allowWrite) throw new Error('write blocked: client is read-only (pass --allow-write)');
+    if (!this.writeAllowlist.has(repo.toLowerCase())) {
+      throw new Error(`write blocked: ${repo} is not in the write allowlist`);
+    }
+  }
+
+  async post(repo, path, body) {
+    this.assertWritable(repo);
+    this.stats.requests += 1;
+    const response = await this.fetch(`${this.apiBase}${path}`, {
+      method: 'POST',
+      headers: this.headers({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`GitHub POST ${path} failed: ${response.status}`);
+    return response.json();
+  }
+}

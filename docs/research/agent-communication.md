@@ -1,0 +1,189 @@
+# Research: two-way communication with existing Claude and Codex routines
+
+Issue: #1 · Status: proof of concept, **recommendation pending owner approval** · Date: 3 December 2026
+Evidence: [evidence-issue-1.md](evidence-issue-1.md) · Existing solutions: [oss-landscape.md](oss-landscape.md) · Code: [`poc/agent-bridge`](../../poc/agent-bridge)
+
+## Question
+
+How can CoLaib reliably (1) learn what Claude and Codex are doing and what they need from a person,
+and (2) pass answers and commands back to them, without changing a working AI collaboration that
+already exists?
+
+## Recommendation (short)
+
+Use **GitHub as the shared mailbox**, with a small **record protocol inside ordinary comments**, and
+treat agents as **checkpoint readers**: they read and acknowledge commands at the start of a run and
+between work steps. Use the platforms' own mechanisms to **wake** an agent (Claude routine API trigger,
+`@codex` mention) and, for Claude, to queue a message into an existing cloud session
+(`claude -p --cloud`, AD-10). GitHub stays the record of what was asked and acknowledged. Show only what
+is evidenced by an acknowledgement; anything else is "requested", "not acknowledged", "stale" or
+"unknown".
+
+The existing reference workflow keeps running unchanged; CoLaib reads it through a read-only adapter.
+
+No existing open-source product covers both cloud routines and Codex in GitHub. Kontor reaches Claude
+cloud sessions and routines, but not Codex or the GitHub layer; the others host or attach to local
+sessions. CoLaib therefore builds only this thin layer and reuses first-party mechanisms, with optional
+adapters later (Kontor, Claude Code Channels, WorkerDeck). See [oss-landscape.md](oss-landscape.md).
+
+## Reference workflow (unchanged, read-only)
+
+The owner runs a private repository where Claude builds and Codex reviews and merges. It works well.
+Observed coordination, in functional terms:
+
+| Need                   | How it works today                                                                                                                                 |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start Claude on a task | A Claude Code scheduled task (routine) without a schedule, started on demand with the work package as text. One fresh session per package.        |
+| Start a Codex review   | A PR comment starting with `@codex review` with the exact head SHA, posted by the builder only after CI is green.                                   |
+| Codex reports back     | The Codex connector edits one summary comment with a machine-readable marker `codex-review-state:v1` (reviewed SHA, findings, status).             |
+| Review state           | PR labels: review requested / approved / changes requested.                                                                                        |
+| Claude reports back    | One pinned status comment (`claude-status:v1`) that is edited, never re-posted, with a "waiting on owner" section.                                 |
+| Safety net             | A GitHub Actions workflow on PR, comment and CI events plus a 15-minute schedule to catch missed events. Advisory only.                             |
+| Guard rails            | Work windows, merge gates on the exact head, max open PRs, protected paths, "never post the trigger phrase anywhere else".                         |
+
+GitHub is already the coordination layer; the owner does not relay messages. CoLaib plugs in there.
+
+## Execution environments
+
+| Environment | How it starts | Existing session or new? | Can it read new input while running? | Status / cancel |
+| --- | --- | --- | --- | --- |
+| Claude scheduled task, API trigger | `POST /v1/claude_code/routines/{id}/fire` with per-task token and `text` | Always a **new** session | No push channel; it can re-read GitHub at checkpoints | Fire returns session id/URL; no status or cancel API. History in the web UI only. |
+| Claude scheduled task, GitHub trigger | PR, issue or release events (with filters) | **New** session per event | Same | Same; events beyond hourly caps are dropped |
+| Claude scheduled task, schedule | Cron or one-off | New session | Same | Same |
+| Claude task in a claude.ai project | Schedule | Can **continue an existing thread** | Gets the new message as a turn | Same |
+| Existing Claude cloud session (incl. a routine run) | — | Existing | A message can be **queued** into it with `claude -p --cloud <session-id>` (CLI signed in with claude.ai) | The CLI answers with the session URL; no status or cancel |
+| Claude interactive session | Human | Existing | When a person writes, or a Channels MCP server pushes a message (preview, local only) | Archive in the UI = cancelled |
+| Codex in GitHub | `@codex review` / `@codex <task>` comment, or automatic review | New cloud task; follow-ups in the same thread keep context | No; a new mention starts a new task | 👀 while running (transient); for reviews the connector's summary comment shows `running` → `completed` with the reviewed SHA (verified on PR #2); no status for other tasks, no cancel API |
+
+Consequences: CoLaib can **queue** a message into an existing Claude cloud session through the Claude CLI,
+and push into an interactive local session through Claude Code Channels (see
+[oss-landscape.md](oss-landscape.md)). It can't cancel a cloud run programmatically, and Codex has no
+equivalent at all. Commands therefore take effect at the agent's next checkpoint, and "stop"
+means "stop at the next safe point", acknowledged by the agent.
+
+## Findings
+
+### Agents → CoLaib
+
+1. **GitHub REST is sufficient and cheap.** Comments, labels, checks and reviews carry every signal.
+   Conditional requests return `304 Not Modified`; a second poll of the reference project was 4/4 × 304.
+2. **Existing markers are machine-readable.** `codex-review-state:v1` holds `commit_sha`,
+   `has_any_findings`, `has_unresolved_findings`, `status`. The adapter derived the correct state on
+   4 of 4 recent merged PRs from real data.
+3. **Legacy owner items are free text.** Extracted live (3 items), all missing *why* and *next*.
+4. **Author identity is not reliable in the reference setup.** Claude and Codex post through the owner's
+   account; only bots have distinct identities. Authorization cannot rely on `user.login` there.
+5. **Pagination matters**: the coordination issue has ~200 comments; one page misses the newest.
+6. **Webhooks need a reachable endpoint.** A local floating window cannot receive them; ETag polling is
+   enough for one owner. A hosted relay or GitHub Actions forwarder is the later option.
+
+### CoLaib → agents
+
+7. **Claude routine API trigger** (experimental beta header `experimental-cc-routine-2026-04-01`):
+   - Token can only fire that one routine: no read, status or cancel.
+   - **No idempotency key**: a retry starts a second session.
+   - Fire text arrives wrapped as **untrusted data** (`<routine-fire-payload>`); the routine's own prompt
+     must opt in to act on it. Good for safety; it means commands should be authenticated by the
+     channel (GitHub), not by the fire text.
+   - Limit: 30 API fires / Run now per task per hour; runs count against the account's usage.
+   - The reference routine has no API token yet; adding one is an owner action (new secret).
+8. **Claude GitHub trigger** supports PR, issue and release events with filters, **not issue comments**.
+   A label on an issue or PR is the closest "doorbell". Events over the hourly cap are dropped, so a
+   schedule or manual retry remains needed as a safety net.
+9. **Codex mention**: `@codex review` starts a review, `@codex <task>` a cloud task. Acceptance is a
+   transient 👀; for reviews, the edited summary comment carries `status: running` and then `completed` (observed live on PR #2), so review execution *is* observable. Structured acknowledgements from Codex for
+   arbitrary CoLaib commands are **not verified** — it would rely on Codex following an AGENTS.md
+   instruction to write CoLaib records in its reply.
+10. **Stop/cancel**: no public interface for either agent. Archiving a Claude session in the web UI is the
+    only hard stop, and it is manual.
+
+## Protocol (proof of concept)
+
+Records are invisible HTML comments in any issue/PR comment: `<!-- colaib:v1 {json} -->`.
+
+| Kind | States | Written by | Notes |
+| --- | --- | --- | --- |
+| `human_action` | open → resolved | agent | must have what, why, where, next |
+| `result` | new → acknowledged | agent | acknowledgement is not approval |
+| `blocker` | open → resolved | agent | may need no human |
+| `execution` | requested → accepted → running → completed / failed / cancelled / unknown | CoLaib/adapter/agent | separate dimension |
+| `command` | issued / withdrawn | CoLaib | `answer`, `stop`, `start`, `resume`, `deadline` |
+| `ack` | received → done / stopped / rejected | target agent | id = command id |
+
+Rules implemented in the PoC:
+
+- **Exactly-once effect**: at-least-once delivery (re-read after restart) + idempotent handling keyed on
+  the command id; `received` is written before acting, `done` once.
+- **Stop**: requested (posted) → received (agent saw it) → stopped (agent reached a safe point: WIP
+  pushed, nothing merged). Never "stopped" without the agent's ack.
+- **Deadline**: ISO 8601 with explicit offset **and** an IANA timezone; naive times are refused. The
+  deadline lives in the channel, so a fresh session after a restart still honours it.
+- **Authorization**: commands are honoured only from trusted authors (CoLaib's own identity); others
+  are rejected with a visible reason, and that rejection doesn't block a genuine command with the same id.
+  Acks count only from the target agent's own identity, and forged acks are ignored and flagged.
+- **Latest state wins**: a later `withdrawn` beats the original command. Only the newest deadline is the
+  work window; older ones are rejected as superseded and never come back.
+- **Visibility**: duplicates counted and handled once; no ack after a timeout = `not_acknowledged`;
+  expired commands rejected; any status older than a threshold is `stale`, much older `offline`.
+- **Dispatch**: at-most-once ledger for wake-ups (routine fire, Codex mention); uncertain outcomes are
+  `unknown` and never retried automatically.
+
+## Acceptance tests of issue #1
+
+| Test | Status | Evidence |
+| --- | --- | --- |
+| Action with what/why/where/next; result and blocker coexist | Met (simulated) | AT1 |
+| Human answer acknowledged and processed exactly once | Met (simulated, incl. crash + restart + retry) | AT2 |
+| Stop: requested / received / stopped; safe in-flight handling | Met (simulated); a hard cancel is not possible | AT3 |
+| Start/resume and deadline with timezone, after restart | Met (simulated) | AT4 |
+| Stale, duplicates, retries, unauthorized, offline visible | Met (simulated) | AT5 |
+| Minimal end-to-end with both agent environments | **Not yet live.** Blockers and the plan are below | demo, live read-only check |
+
+## Architecture decisions (proposals, for owner approval)
+
+- **AD-1 GitHub is the transport and the audit trail.** No new server for the MVP.
+- **AD-2 Record protocol in comments** (table above). Adopted through a short compatibility
+  instruction in an agent's AGENTS.md/CLAUDE.md. Agents that haven't adopted it still work.
+- **AD-3 Read-only legacy adapter** for existing workflows. Derived items are marked as derived.
+- **AD-4 Read-only by default; writes per explicit repository allowlist.**
+- **AD-5 At-most-once wake-ups, at-least-once commands with idempotent handling.** The ledger claims each
+  dispatch id with an exclusive file create, atomic across processes.
+- **AD-6 Never present stale as live**: every item has a source link, observed time and freshness.
+- **AD-7 Polling first** (ETag), webhooks later if needed.
+- **AD-8 Agents are checkpoint readers.** Commands act at the next checkpoint; no claim of mid-run control.
+- **AD-9 Dedicated identities for CoLaib *and* for each agent** (GitHub App or bot accounts). Commands are
+  honoured only from CoLaib's identity, and acks count only from the target agent's own identity, both in
+  the agent's inbox and in CoLaib's status (Codex review finding). In the reference setup, all of them
+  post as the owner's account, so commands and receipts can't be authenticated there. That's a
+  precondition before using commands with that workflow.
+- **AD-10 Direct Claude channel beside GitHub**: `claude -p --cloud <session-id>` to reach an existing
+  cloud session. GitHub stays the record and the audit trail.
+
+## Limitations and open questions
+
+- Claude routine fire is experimental: no status, cancel or idempotency.
+- Codex has no public status/cancel API. Structured Codex acks for commands are unverified.
+- GitHub triggers for routines don't cover issue comments; events over caps are dropped.
+- Shared human account in the reference setup → AD-9 is a precondition for safe commands there.
+- Runs and tasks consume plan usage; CoLaib must never loop wake-ups automatically.
+- Privacy: records are visible to anyone who can read the repository (public here). Private projects
+  need private channels; CoLaib must not copy private content into public places.
+
+## Live end-to-end test plan (needs owner approval)
+
+1. A sandbox: a private test repository, or a dedicated test issue in this repository with synthetic
+   content only.
+2. A **separate** Claude test routine (never the reference routine) whose prompt reads the CoLaib
+   channel at start and at checkpoints, and has an API trigger token.
+3. Codex enabled on the sandbox repository, with the compatibility instruction in its AGENTS.md.
+4. A CoLaib identity (AD-9) allowed to write only to the sandbox.
+
+Then run the scripted exchange from the demo for real and record the evidence.
+
+## Sources
+
+- Anthropic, [Trigger a routine through the API](https://platform.claude.com/docs/en/api/claude-code/routines-fire)
+- Claude Code, [Automate work with scheduled tasks (routines)](https://code.claude.com/docs/en/routines)
+- OpenAI, [Codex code review in GitHub](https://developers.openai.com/codex/integrations/github)
+- OpenAI, [Run Codex code review in pull requests](https://developers.openai.com/codex/cloud/code-review)
+- GitHub, [Best practices for using the REST API: conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate)
