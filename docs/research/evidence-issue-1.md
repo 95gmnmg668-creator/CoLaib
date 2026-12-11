@@ -138,3 +138,11 @@ No writes; no content of the private repository is stored here.
 - **Decision:** One successful safe stop at a checkpoint confirms each authorized, still-pending explicit stop received by that checkpoint. The latest explicit request still drives the stop handler. If the handler fails, the requests stay received. Deadline handling follows its existing path.
 - **Evidence:** The isolated Node suite passed 40/40. A regression test covers failure, a single successful safe stop for both requests and a following checkpoint with no pending stop. All records and stop effects are simulated.
 - **Review:** Partial delivery of the final receipts can still leave a request pending. The existing handler contract therefore continues to require a safe retry. Live checkpoint behavior needs a separately authorized sandbox.
+
+## 2026-12-03 — Recheck the PR head before dispatching a review
+
+- **Context:** The review dispatcher looked up the PR and then its checks. The PR could change or close while the checks were being fetched.
+- **Decision:** For a write-enabled dispatch, recheck the expected head and open state after fetching the checks and immediately before claiming the dispatch ID. Keep the expected SHA in the review request. A rejected precondition leaves the ID available because no write was attempted.
+- **Evidence:** The isolated Node suite passed 40/40. A regression test changes or closes the PR after a successful check lookup and verifies that the dispatcher performs no POST and creates no ledger entry. All requests use an in-memory GitHub fake.
+- **Review:** GitHub's issue-comment POST cannot be conditioned on a PR head. A commit can still change after the final GET. The recheck narrows that window. Any later review acceptance or merge decision still needs evidence for the exact current head.
+- **Pagination follow-up:** Read all pages for the expected SHA before treating its checks as green. The dispatcher aborts if the returned page sizes or reported counts are inconsistent. The isolated suite passed 41/41, covering 101 checks with a failed, missing or green final check. The failing and incomplete cases make no POST or ledger claim. These tests use an in-memory GitHub fake. Pagination is not a transactional snapshot, so a change that keeps the same check count can still occur during the read.
