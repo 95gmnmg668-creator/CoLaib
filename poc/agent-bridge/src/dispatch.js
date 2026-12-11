@@ -55,7 +55,12 @@ export async function dispatchClaude({ routineId, token, text, dispatchId, ledge
     ledger.update(dispatchId, { state, httpStatus: response.status });
     return { state, entry: ledger.get(dispatchId) };
   }
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
+  if (typeof data?.claude_code_session_id !== 'string' || !data.claude_code_session_id.trim()) {
+    // The routine may already have fired. Keep the claim and preserve the uncertainty.
+    ledger.update(dispatchId, { state: 'unknown', error: 'Response did not contain a session ID' });
+    return { state: 'unknown', entry: ledger.get(dispatchId) };
+  }
   ledger.update(dispatchId, {
     state: 'accepted',
     sessionId: data.claude_code_session_id,
