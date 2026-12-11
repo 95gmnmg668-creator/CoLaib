@@ -210,6 +210,8 @@ test('success without a verifiable result is never reported as completed', async
     [{ files: { [SMOKE.resultFile]: 'SOMETHING_ELSE\n', [SMOKE.dispatchFile]: `${ID}\n` } }, 'failed', /unexpected/],
     [{ files: { [SMOKE.resultFile]: `${SMOKE.expected}\n`, [SMOKE.dispatchFile]: 'cmd-other\n' } }, 'unknown', /another dispatch/],
     [{ files: { [SMOKE.dispatchFile]: `${ID}\n` } }, 'failed', /lacks/],
+    // review fix: the binding file is required, not optional
+    [{ files: { [SMOKE.resultFile]: `${SMOKE.expected}\n` } }, 'failed', /not bound/],
   ];
   for (const [artifact, expected, reason] of cases) {
     const { github } = fakeGitHub({ existingRuns: [run(7)], artifact });
@@ -239,4 +241,46 @@ test('the outcome is registered in the ledger and can be read by any instance', 
   assert.equal(saved.state, 'completed');
   assert.equal(saved.runId, 7);
   assert.ok(saved.recordedAt);
+});
+
+test('review fix: a matching run on a later page blocks a new dispatch', async () => {
+  const later = { ...run(55) };
+  const filler = Array.from({ length: 100 }, (_, i) => run(1000 + i, { dispatchId: `cmd-other-${i}` }));
+  const posts = [];
+  const page2 = `${RUNS}&page=2`;
+  const fetchImpl = async (url, init = {}) => {
+    const path = url.replace('https://api.github.com', '');
+    if ((init.method ?? 'GET') === 'POST') { posts.push(path); return res(200, { workflow_run_id: 1 }); }
+    if (path === RUNS) return res(200, { workflow_runs: filler }, { link: `<https://api.github.com${page2}>; rel="next"` });
+    if (path === page2) return res(200, { workflow_runs: [later] });
+    return res(404, {});
+  };
+  const github = new GitHub({ fetchImpl, allowWrite: true, writeAllowlist: [REPO] });
+  const out = await dispatchRun({ github, repo: REPO, dispatchId: ID, ledger: tmpLedger(), dryRun: false });
+  assert.equal(out.state, 'linked');
+  assert.equal(out.runs[0].id, 55);
+  assert.equal(posts.length, 0);
+});
+
+test('review fix: an incomplete run search fails closed (no dispatch)', async () => {
+  const posts = [];
+  const fetchImpl = async (url, init = {}) => {
+    const path = url.replace('https://api.github.com', '');
+    if ((init.method ?? 'GET') === 'POST') { posts.push(path); return res(200, { workflow_run_id: 1 }); }
+    const n = Number(/page=(\d+)/.exec(path)?.[1] ?? 1);
+    return res(200, { workflow_runs: [] }, { link: `<https://api.github.com${RUNS}&page=${n + 1}>; rel="next"` });
+  };
+  const github = new GitHub({ fetchImpl, allowWrite: true, writeAllowlist: [REPO] });
+  const ledger = tmpLedger();
+  await assert.rejects(dispatchRun({ github, repo: REPO, dispatchId: ID, ledger, dryRun: false }), /incomplete/);
+  assert.equal(posts.length, 0);
+  assert.equal(ledger.get(ID), undefined);
+});
+
+test('review fix: ZIP limits are archive-wide (total size and entry count)', () => {
+  const big = 'A'.repeat(300 * 1024);
+  const many = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`f${i}.txt`, big])); // 1.5 MiB in total
+  assert.throws(() => readZip(makeZip(many)), /size budget/);
+  const lots = Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`f${i}.txt`, 'x']));
+  assert.throws(() => readZip(makeZip(lots)), /entries/);
 });

@@ -43,13 +43,24 @@ function checkId(dispatchId) {
   if (!DISPATCH_ID_RE.test(dispatchId ?? '')) throw new Error('dispatchId must match [a-z0-9._-], 3-81 chars');
 }
 
-// All runs of the workflow whose name carries this dispatch id (newest first). More than one is an
-// anomaly that CoLaib reports instead of hiding.
-export async function findRuns(github, { repo, dispatchId, spec = SMOKE }) {
+// All runs of the workflow whose name carries this dispatch id. Follows every page: a run beyond the
+// first page must still block a new dispatch. If the search cannot be completed (page cap reached),
+// it throws, so callers fail closed instead of dispatching again.
+export const MAX_RUN_PAGES = 20; // 2,000 runs
+
+export async function findRuns(github, { repo, dispatchId, spec = SMOKE, maxPages = MAX_RUN_PAGES }) {
   const { owner, name } = split(repo);
-  const { data } = await github.get(`/repos/${owner}/${name}/actions/workflows/${spec.workflow}/runs?event=workflow_dispatch&per_page=100`);
   const wanted = runName(dispatchId, spec);
-  return (data.workflow_runs ?? []).filter((run) => run.display_title === wanted || run.name === wanted);
+  const matches = [];
+  let path = `/repos/${owner}/${name}/actions/workflows/${spec.workflow}/runs?event=workflow_dispatch&per_page=100`;
+  for (let page = 0; path; page += 1) {
+    if (page >= maxPages) throw new Error(`run search incomplete after ${maxPages} pages; refusing to decide`);
+    const { data, next } = await github.get(path);
+    matches.push(...(data.workflow_runs ?? []).filter((run) => run.display_title === wanted || run.name === wanted));
+    const nextUrl = next ?? github.cache.get(path)?.next;
+    path = nextUrl ? nextUrl.replace(github.apiBase, '') : null;
+  }
+  return matches;
 }
 
 function permissionHint(status) {
@@ -157,14 +168,16 @@ export async function readRunResult({ github, repo, dispatchId, runId, spec = SM
   const result = files.get(spec.resultFile);
   const boundId = files.get(spec.dispatchFile);
   if (!result) return record({ state: 'failed', reason: `artifact lacks ${spec.resultFile}`, run });
-  if (boundId && stripFinalNewline(boundId.toString('utf8')) !== dispatchId) {
+  // Both checks are required: without the binding file the artifact cannot be tied to this command.
+  if (!boundId) return record({ state: 'failed', reason: `artifact lacks ${spec.dispatchFile}; result not bound to this command`, run, verified: false });
+  if (stripFinalNewline(boundId.toString('utf8')) !== dispatchId) {
     return record({ state: 'unknown', reason: 'artifact belongs to another dispatch id', run });
   }
   const text = stripFinalNewline(result.toString('utf8'));
   if (text !== spec.expected) {
     return record({ state: 'failed', reason: 'unexpected Codex result text', run, verified: false });
   }
-  return record({ state: 'completed', run, verified: true, artifactId: artifact.id, boundToDispatch: Boolean(boundId) });
+  return record({ state: 'completed', run, verified: true, artifactId: artifact.id, boundToDispatch: true });
 
   function record({ state, reason, run: r, verified, artifactId, runs, boundToDispatch }) {
     const rec = { kind: 'execution', id: `codex-run:${dispatchId}`, agent: 'codex', state, dispatch: dispatchId, observedAt: new Date().toISOString() };
