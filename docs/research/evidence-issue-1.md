@@ -114,3 +114,12 @@ No writes; no content of the private repository is stored here.
 - **Evidence:** Local Node suite 42/42, including a CLI regression for success, duplicate runs, missing receipt, simulated timeout, and an interrupted claim. The workflow reuses the read-only research CI.
 - **Remaining:** Validate the live sandbox identity and provider behavior separately. The offline ledger stays local and does not provide production or cross-runner guarantees.
 - **Codex reporting follow-up:** Added an optional Dutch Markdown summary with separate send, receipt and result columns and a comparison against the independently specified fixture tally. The existing JSON output stays the default. Local suite passed 43/43; a regression covers a correct result without a receipt and an uncertain send reopened without retransmission. All outputs are simulated.
+
+## 2026-12-03 — Reject impossible command dates
+
+- **Context:** The timestamp format check accepted values resembling ISO 8601 even if the date did not exist. Some such values are normalized silently by JavaScript, and others cannot be compared at a checkpoint.
+- **Decision:** Validate the timestamp's type, format, parsed instant and calendar date for issuance, expiry and deadline. Keep the explicit offset and existing timezone requirements. This applies when issuing and reading commands through the shared validator.
+- **Evidence:** The local suite passed 40/40. A regression test accepts a valid leap-day deadline and rejects an invalid month, hour, non-leap day and month-end date, including the read path. Tests use synthetic records.
+- **Review:** The change preserves the existing policy that the explicit offset determines the instant. It does not reconcile the offset against the accompanying IANA timezone.
+- **Record-kind validation follow-up:** Accept only explicitly registered string kinds. Report other values as invalid records so they cannot interrupt reading subsequent valid records. The Node suite passed 41/41, including a mixed synthetic batch with three invalid kinds and a following valid result.
+- **Port to main (Claude, 2026-12-11):** Remaining change from PR #23 (head `b18fbd4`) applied to `main` without code adjustments; only this log entry was appended at the end. Node suite passed 60/60, offline rehearsal OK. Synthetic data only.
