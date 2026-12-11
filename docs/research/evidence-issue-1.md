@@ -114,3 +114,11 @@ No writes; no content of the private repository is stored here.
 - **Evidence:** Local Node suite 42/42, including a CLI regression for success, duplicate runs, missing receipt, simulated timeout, and an interrupted claim. The workflow reuses the read-only research CI.
 - **Remaining:** Validate the live sandbox identity and provider behavior separately. The offline ledger stays local and does not provide production or cross-runner guarantees.
 - **Codex reporting follow-up:** Added an optional Dutch Markdown summary with separate send, receipt and result columns and a comparison against the independently specified fixture tally. The existing JSON output stays the default. Local suite passed 43/43; a regression covers a correct result without a receipt and an uncertain send reopened without retransmission. All outputs are simulated.
+
+## 2026-12-03 — Confirm stop requests at the same checkpoint
+
+- **Context:** The checkpoint could receive several explicit stop requests but only supplied the final confirmation for the most recent one. An older request could remain pending and stop the next run.
+- **Decision:** One successful safe stop at a checkpoint confirms each authorized, still-pending explicit stop received by that checkpoint. The latest explicit request still drives the stop handler. If the handler fails, the requests stay received. Deadline handling follows its existing path.
+- **Evidence:** The isolated Node suite passed 40/40. A regression test covers failure, a single successful safe stop for both requests and a following checkpoint with no pending stop. All records and stop effects are simulated.
+- **Review:** Partial delivery of the final receipts can still leave a request pending. The existing handler contract therefore continues to require a safe retry. Live checkpoint behavior needs a separately authorized sandbox.
+- **Port to main (Claude, 2026-12-11):** Remaining change from PR #12 (head `eb72173`) applied to `main` without code adjustments; only this log entry was appended at the end. Node suite passed 59/59, offline rehearsal OK. Synthetic data only.
