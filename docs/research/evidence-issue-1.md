@@ -93,13 +93,27 @@ No writes; no content of the private repository is stored here.
 - Firing a Claude routine through its API trigger and the routine acknowledging in a test channel.
 - A Codex task started by a mention in a sandbox repository writing a CoLaib acknowledgement.
 
-## 2026-12-03 — Run the research suite on pull requests
+## 2026-12-03 — Validate the Claude dispatch receipt
 
-- **Context:** The agent bridge tests only had local evidence. The prototype's browser workflow belongs to its separate branch and cannot verify research changes.
-- **Decision:** Add a GitHub-hosted Node 24 job for agent bridge changes. The test job uses the existing dependency-free simulation suite and needs neither secrets nor write access. Checkout credentials are not persisted.
-- **Evidence:** The local baseline passed 39/39 using fictitious records and simulated responses. Git diff whitespace checks passed. The hosted result is tracked on the workflow PR's current head.
-- **Review:** This job verifies simulated behavior on Ubuntu. Live provider acknowledgements and sandbox controls still need separate validation.
-- **Composition check:** Started a detached worktree at the CI baseline `e71267e`. Applied only the `poc/agent-bridge` diffs against the PR #2 head from PR #11 (`c0c95be`, including #9), #12 (`eb72173`), #14 (`84414af`), #15 (`49a608f`) and #18 (`d687f6e`). The only code-tree conflict was concurrent insertion at the end of `test/snapshot.test.js`. Keeping both test groups resolved it without changing their assertions. The local combined suite passed 47/47 and the staged whitespace check passed. The rehearsal is local. The remote PR branches retain their individual review histories and the shared evidence log must still be reconciled if changes are integrated.
+- **Context:** Follow-up to research PR #2 at `37d64df`. The PoC previously treated a successful HTTP status without a session ID as acceptance, and invalid JSON could leave the dispatch in its initial claimed state.
+- **Decision:** Require a non-empty session ID before recording acceptance. A missing or unreadable receipt leaves the outcome unknown and preserves the dispatch claim. This allows for the possibility that the provider created a session before the response was lost or corrupted.
+- **Evidence:** `npm test` passed 40/40 under Node 24, including invalid JSON, missing ID, whitespace-only ID and a repeated call that makes no second send. All dispatch tests use simulated responses. `git diff --check` passed.
+- **Risk and review:** The shape of the receipt follows the experimental API contract used in PR #2. Compare it against a real response only in a separately authorized sandbox. Review the handling of uncertain outcomes and repeated dispatch IDs on the current follow-up head.
+
+## 2026-12-03 — Publish complete dispatch claims
+
+- **Context:** The ledger previously created the claim file before writing its contents. A concurrent reader or interrupted writer could leave another invocation unable to parse the claim.
+- **Decision:** Write a complete claim to a private temporary file and publish it exclusively using a hard link in the same directory. The final filename remains the ownership boundary. Incomplete claims from earlier versions remain occupied and are reported as unknown. Neither outcome permits a repeat send.
+- **Evidence:** The Node suite passed 41/41. Eight independent processes compete for the same ID. Exactly one claims it and the others read a complete record. A separate test checks that a partial legacy record stays occupied. All dispatch tests use simulated responses. Git diff whitespace checks passed.
+- **Assumptions and review:** The ledger uses a local filesystem with hard-link support. A process killed before temporary-file cleanup can leave an unused temporary file. The change addresses process races and interruption. Crash durability after power loss was not verified. Review claim ownership and failure handling on the follow-up head.
+
+## 2026-12-10 — Offline rehearsal
+
+- **Owner and scope:** Codex, with owner authorization to start the offline preparation. The branch builds on the atomic local dispatch ledger in PR #11. No live dispatch or sandbox credentials.
+- **Decision:** One fixture with 20 fictitious tasks, a pinned content digest and simulated sends through the existing dispatchers. Both agents get the same task and distinct correlation checks. Reopening the ledger returns prior evidence and never repeats an uncertain send.
+- **Evidence:** Local Node suite 42/42, including a CLI regression for success, duplicate runs, missing receipt, simulated timeout, and an interrupted claim. The workflow reuses the read-only research CI.
+- **Remaining:** Validate the live sandbox identity and provider behavior separately. The offline ledger stays local and does not provide production or cross-runner guarantees.
+- **Codex reporting follow-up:** Added an optional Dutch Markdown summary with separate send, receipt and result columns and a comparison against the independently specified fixture tally. The existing JSON output stays the default. Local suite passed 43/43; a regression covers a correct result without a receipt and an uncertain send reopened without retransmission. All outputs are simulated.
 
 ## 2026-12-03 — Reject impossible command dates
 

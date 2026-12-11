@@ -8,6 +8,9 @@
 //   node src/cli.js command --repo owner/name --issue N --agent claude --type stop [--live --allow-write owner/name]
 //   node src/cli.js status  --repo owner/name --issue N --ack-author claude=<login>   (command + attention status of a test channel)
 //
+//   node src/cli.js codex-run --repo owner/sandbox --id <command-id> [--ref main] [--live --allow-write owner/sandbox --wait 900]
+//   node src/cli.js codex-result --repo owner/sandbox --id <command-id> [--run-id N]
+//
 // Secrets come only from the environment: GITHUB_TOKEN, COLAIB_ROUTINE_TOKEN.
 
 import { parseArgs } from 'node:util';
@@ -19,6 +22,7 @@ import { GitHubChannel } from './github-channel.js';
 import { issueCommand } from './commands.js';
 import { snapshotFromRecords } from './view.js';
 import { parseAckAuthors } from './options.js';
+import { dispatchRun, readRunResult, FINAL_STATES } from './workflow-run.js';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -38,6 +42,9 @@ const { positionals, values } = parseArgs({
     package: { type: 'string' },
     deadline: { type: 'string' },
     timezone: { type: 'string' },
+    ref: { type: 'string', default: 'main' },
+    'run-id': { type: 'string' },
+    wait: { type: 'string' },
     head: { type: 'string' },
     note: { type: 'string' },
     live: { type: 'boolean', default: false },
@@ -92,8 +99,36 @@ try {
   } else if (command === 'status') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
     print(snapshotFromRecords(await new GitHubChannel(github, values.repo, Number(values.issue)).records(), { ackAuthors }));
+  } else if (command === 'codex-run') {
+    // One CoLaib command -> at most one Codex workflow run; optionally wait and read it back.
+    const allow = values['allow-write'];
+    const github = new GitHub({ token: process.env.GITHUB_TOKEN, allowWrite: values.live && allow.length > 0, writeAllowlist: allow });
+    const ledger = new Ledger(values.ledger);
+    const dispatched = await dispatchRun({ github, repo: values.repo, ref: values.ref, dispatchId: values.id, ledger, dryRun: !values.live });
+    const out = { dispatch: dispatched };
+    const waitSeconds = Number(values.wait ?? 0);
+    if (!dispatched.dryRun && waitSeconds > 0) {
+      const runId = dispatched.entry?.runId ?? dispatched.runs?.[0]?.id;
+      const deadline = Date.now() + waitSeconds * 1000;
+      let result;
+      do {
+        result = await readRunResult({ github, repo: values.repo, dispatchId: values.id, runId });
+        if (FINAL_STATES.has(result.state)) break;
+        await new Promise((r) => setTimeout(r, 15000));
+      } while (Date.now() < deadline);
+      ledger.recordResult(values.id, result);
+      out.result = result;
+    }
+    print(out);
+  } else if (command === 'codex-result') {
+    const github = new GitHub({ token: process.env.GITHUB_TOKEN });
+    const ledger = new Ledger(values.ledger);
+    const runId = values['run-id'] ?? ledger.get(values.id)?.runId ?? undefined;
+    const result = await readRunResult({ github, repo: values.repo, dispatchId: values.id, runId });
+    ledger.recordResult(values.id, result);
+    print(result);
   } else {
-    process.stderr.write('usage: cli.js snapshot|claude|codex|command|status [options] (see header of src/cli.js)\n');
+    process.stderr.write('usage: cli.js snapshot|claude|codex|codex-run|codex-result|command|status [options] (see header of src/cli.js)\n');
     process.exitCode = 2;
   }
 } catch (error) {
