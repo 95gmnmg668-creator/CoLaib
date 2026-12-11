@@ -115,6 +115,38 @@ No writes; no content of the private repository is stored here.
 - **Remaining:** Validate the live sandbox identity and provider behavior separately. The offline ledger stays local and does not provide production or cross-runner guarantees.
 - **Codex reporting follow-up:** Added an optional Dutch Markdown summary with separate send, receipt and result columns and a comparison against the independently specified fixture tally. The existing JSON output stays the default. Local suite passed 43/43; a regression covers a correct result without a receipt and an uncertain send reopened without retransmission. All outputs are simulated.
 
+## 2026-12-03 — Verify the source of connector review status
+
+- **Context:** The legacy adapter derived review status from the summary marker in a PR comment. It did not also check which GitHub account authored the comment.
+- **Decision:** Accept review summaries only from the Codex connector login observed on CoLaib's PR #2. The check uses GitHub's author metadata and compares the case-insensitive login. A review request alone continues to show requested.
+- **Evidence:** The local Node suite passed 40/40. A regression test verifies that a non-connector comment does not produce a review result or replace an authentic result source. Tests use synthetic records. Git diff whitespace checks passed.
+- **Review:** This GitHub.com adapter assumes the observed connector login. A deployment with a different integration identity would need an explicitly verified mapping. The adapter does not authorize merges.
+- **Summary field follow-up:** Completion and a passed result use distinct evidence. A valid completion receipt with a missing or non-boolean unresolved-findings flag still describes the review as completed, but the findings are unknown and no passed result is emitted. An explicit false flag still permits the result. The isolated suite passed 41/41, including omitted, null, numeric and confirmed boolean values in synthetic connector summaries.
+- **Summary ordering follow-up:** Connector comments may be edited in place. Select the most recently updated valid summary so an older completed status cannot replace a more recently updated running state solely because its comment was created later. The source link still identifies the chosen comment, and the head and request-time checks still apply. The isolated suite passed 42/42 with synthetic input. This assumes GitHub's update time represents the latest description and does not infer a live heartbeat.
+
+## 2026-12-03 — Reject impossible command dates
+
+- **Context:** The timestamp format check accepted values resembling ISO 8601 even if the date did not exist. Some such values are normalized silently by JavaScript, and others cannot be compared at a checkpoint.
+- **Decision:** Validate the timestamp's type, format, parsed instant and calendar date for issuance, expiry and deadline. Keep the explicit offset and existing timezone requirements. This applies when issuing and reading commands through the shared validator.
+- **Evidence:** The local suite passed 40/40. A regression test accepts a valid leap-day deadline and rejects an invalid month, hour, non-leap day and month-end date, including the read path. Tests use synthetic records.
+- **Review:** The change preserves the existing policy that the explicit offset determines the instant. It does not reconcile the offset against the accompanying IANA timezone.
+- **Record-kind validation follow-up:** Accept only explicitly registered string kinds. Report other values as invalid records so they cannot interrupt reading subsequent valid records. The Node suite passed 41/41, including a mixed synthetic batch with three invalid kinds and a following valid result.
+
+## 2026-12-03 — Confirm stop requests at the same checkpoint
+
+- **Context:** The checkpoint could receive several explicit stop requests but only supplied the final confirmation for the most recent one. An older request could remain pending and stop the next run.
+- **Decision:** One successful safe stop at a checkpoint confirms each authorized, still-pending explicit stop received by that checkpoint. The latest explicit request still drives the stop handler. If the handler fails, the requests stay received. Deadline handling follows its existing path.
+- **Evidence:** The isolated Node suite passed 40/40. A regression test covers failure, a single successful safe stop for both requests and a following checkpoint with no pending stop. All records and stop effects are simulated.
+- **Review:** Partial delivery of the final receipts can still leave a request pending. The existing handler contract therefore continues to require a safe retry. Live checkpoint behavior needs a separately authorized sandbox.
+
+## 2026-12-03 — Recheck the PR head before dispatching a review
+
+- **Context:** The review dispatcher looked up the PR and then its checks. The PR could change or close while the checks were being fetched.
+- **Decision:** For a write-enabled dispatch, recheck the expected head and open state after fetching the checks and immediately before claiming the dispatch ID. Keep the expected SHA in the review request. A rejected precondition leaves the ID available because no write was attempted.
+- **Evidence:** The isolated Node suite passed 40/40. A regression test changes or closes the PR after a successful check lookup and verifies that the dispatcher performs no POST and creates no ledger entry. All requests use an in-memory GitHub fake.
+- **Review:** GitHub's issue-comment POST cannot be conditioned on a PR head. A commit can still change after the final GET. The recheck narrows that window. Any later review acceptance or merge decision still needs evidence for the exact current head.
+- **Pagination follow-up:** Read all pages for the expected SHA before treating its checks as green. The dispatcher aborts if the returned page sizes or reported counts are inconsistent. The isolated suite passed 41/41, covering 101 checks with a failed, missing or green final check. The failing and incomplete cases make no POST or ledger claim. These tests use an in-memory GitHub fake. Pagination is not a transactional snapshot, so a change that keeps the same check count can still occur during the read.
+
 ## 2026-12-03 — Reject incomplete comment synchronizations
 
 - **Context:** The read-only snapshot could return a partial comment list as if synchronization had finished when its existing page limit was reached. It could also follow an old pagination link after GitHub sent a fresh representation with neither an ETag nor a next link.
