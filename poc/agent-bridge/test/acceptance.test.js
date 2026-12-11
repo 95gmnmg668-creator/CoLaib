@@ -15,7 +15,12 @@ const AGENT_LOGIN = 'agent-account';
 const ACK = { claude: [AGENT_LOGIN], codex: ['codex-account'] };
 const t = (iso) => new Date(iso);
 
-function agentRun(channel, now, { handlers = {}, effects = [], crashAfterReceived = false } = {}) {
+function agentRun(channel, now, {
+  handlers = {},
+  effects = [],
+  crashAfterReceived = false,
+  safeStop = async () => 'WIP pushed to task branch, nothing merged',
+} = {}) {
   return checkpoint({
     records: channel.records(),
     agent: AGENT,
@@ -35,7 +40,7 @@ function agentRun(channel, now, { handlers = {}, effects = [], crashAfterReceive
       resume: async () => 'resumed from last status',
       ...handlers,
     },
-    safeStop: async () => 'WIP pushed to task branch, nothing merged',
+    safeStop,
   });
 }
 
@@ -96,6 +101,38 @@ test('AT3: stop distinguishes requested, received and actually stopped; in-fligh
   const status = commandStatus(record, channel.records(), { ackAuthors: ACK });
   assert.equal(status.status, 'stopped');
   assert.deepEqual(status.history.map((h) => h.split('@')[0]), ['received', 'stopped']);
+});
+
+test('AT3: one successful checkpoint stop confirms every pending explicit stop', async () => {
+  const channel = new MemoryChannel();
+  const firstTime = t('2026-12-01T10:00:00Z');
+  const secondTime = t('2026-12-01T10:01:00Z');
+  const first = issueCommand({ agent: AGENT, type: 'stop', now: firstTime });
+  const second = issueCommand({ agent: AGENT, type: 'stop', now: secondTime });
+  channel.post(COLAIB, first.text, firstTime);
+  channel.post(COLAIB, second.text, secondTime);
+
+  const statuses = () => [first, second].map(({ record }) =>
+    commandStatus(record, channel.records(), { ackAuthors: ACK }).status);
+  await assert.rejects(agentRun(channel, t('2026-12-01T10:02:00Z'), {
+    safeStop: async () => { throw new Error('checkpoint unavailable'); },
+  }), /checkpoint unavailable/);
+  assert.deepEqual(statuses(), ['received', 'received']);
+
+  let stops = 0;
+  const stopped = await agentRun(channel, t('2026-12-01T10:03:00Z'), {
+    safeStop: async () => {
+      stops += 1;
+      return 'WIP saved';
+    },
+  });
+  assert.equal(stopped.stopped, true);
+  assert.equal(stops, 1);
+  assert.deepEqual(statuses(), ['stopped', 'stopped']);
+  const next = await agentRun(channel, t('2026-12-01T10:04:00Z'), {
+    safeStop: async () => assert.fail('no stop remains pending'),
+  });
+  assert.equal(next.stopped, false);
 });
 
 test('AT4: start, resume and a deadline with explicit timezone are acknowledged and honoured after restart', async () => {
