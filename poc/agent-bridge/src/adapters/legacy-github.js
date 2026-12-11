@@ -10,6 +10,7 @@
 // Every derived record carries `derived: true` and the source timestamp. CoLaib must present it as
 // "last observed at", never as live status.
 
+const CODEX_CONNECTOR_LOGIN = 'chatgpt-codex-connector[bot]';
 const CODEX_STATE_RE = /<!--\s*codex-review-state:v1\s+(\{[\s\S]*?\})\s*-->/;
 const CODEX_REQUEST_RE = /(^|\s)@codex review\b/i;
 
@@ -45,10 +46,13 @@ export function codexReviewExecution(pr, comments) {
   const lastRequest = sorted.filter((c) => CODEX_REQUEST_RE.test(c.body ?? '')).at(-1);
   let lastState = null;
   for (const comment of sorted) {
+    if (comment.user?.login?.toLowerCase() !== CODEX_CONNECTOR_LOGIN) continue;
     const match = CODEX_STATE_RE.exec(comment.body ?? '');
     if (!match) continue;
+    const updatedAt = Date.parse(comment.updated_at ?? comment.created_at);
+    if (!Number.isFinite(updatedAt) || (lastState && updatedAt < lastState.updatedAt)) continue;
     try {
-      lastState = { comment, state: JSON.parse(match[1]).code_review ?? {} };
+      lastState = { comment, updatedAt, state: JSON.parse(match[1]).code_review ?? {} };
     } catch {
       // Malformed marker: ignore, but keep the previous valid one.
     }
@@ -58,7 +62,7 @@ export function codexReviewExecution(pr, comments) {
   const headSha = pr.head?.sha;
   const reviewedSha = lastState?.state.commit_sha;
   const requestedAt = lastRequest ? Date.parse(lastRequest.created_at) : 0;
-  const stateAt = lastState ? Date.parse(lastState.comment.updated_at ?? lastState.comment.created_at) : 0;
+  const stateAt = lastState?.updatedAt ?? 0;
 
   let state = 'unknown';
   let note;
@@ -76,6 +80,8 @@ export function codexReviewExecution(pr, comments) {
     note = 'last Codex review is for an older head; current head not reviewed';
   }
   const evidence = state === 'requested' ? lastRequest : (lastState?.comment ?? lastRequest);
+  const anyFindings = lastState?.state.has_any_findings;
+  const unresolvedFindings = lastState?.state.has_unresolved_findings;
   return {
     kind: 'execution',
     id: `codex-review:${pr.number}`,
@@ -84,7 +90,10 @@ export function codexReviewExecution(pr, comments) {
     headSha,
     reviewedSha,
     findings: lastState
-      ? { any: Boolean(lastState.state.has_any_findings), unresolved: Boolean(lastState.state.has_unresolved_findings) }
+      ? {
+        any: typeof anyFindings === 'boolean' ? anyFindings : null,
+        unresolved: typeof unresolvedFindings === 'boolean' ? unresolvedFindings : null,
+      }
       : undefined,
     note,
     derived: true,
@@ -92,10 +101,10 @@ export function codexReviewExecution(pr, comments) {
   };
 }
 
-// A completed, finding-free review on the current head is a new result for the owner to notice.
+// A completed review on the current head with no unresolved findings is a new result.
 export function reviewResult(pr, execution, labels = DEFAULT_LABELS) {
   const names = (pr.labels ?? []).map((l) => l.name);
-  if (execution?.state === 'completed' && execution.findings && !execution.findings.unresolved) {
+  if (execution?.state === 'completed' && execution.findings?.unresolved === false) {
     return {
       kind: 'result',
       id: `review-ok:${pr.number}:${pr.head.sha.slice(0, 12)}`,
