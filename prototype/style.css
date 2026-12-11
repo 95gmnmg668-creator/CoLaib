@@ -1,0 +1,34 @@
+:root {
+  color-scheme: dark;
+  font: 100%/1.45 system-ui, sans-serif;
+  background: #18191c;
+  color: #f4f4f5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-size: 0.875rem; }
+main { max-width: 420px; margin: auto; padding: 12px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+h1 { font-size: 1.125rem; margin: 0; }
+h2 { font-size: 0.8125rem; margin: 16px 0 6px; }
+h3 { font-size: 0.875rem; margin: 0; }
+p { margin: 4px 0; }
+article { border: 1px solid #55565e; border-radius: 8px; padding: 10px; margin-bottom: 6px; }
+.notice { color: #c4c5cc; }
+button, summary { cursor: pointer; }
+button {
+  font: inherit;
+  color: inherit;
+  background: #30323a;
+  border: 1px solid #777982;
+  border-radius: 6px;
+  padding: 6px 9px;
+  min-height: 32px;
+}
+a:link, a:visited { color: #a9d7ff; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid #a9d7ff; outline-offset: 3px; }
+summary { padding: 4px 0; }
+button:disabled, button[aria-disabled="true"] { cursor: default; }
+@media (max-width: 380px) {
+  header { align-items: flex-start; flex-wrap: wrap; }
+  main { overflow-wrap: anywhere; }
+}

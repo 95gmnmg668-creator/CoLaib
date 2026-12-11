@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CoLaib – prototype</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>CoLaib</h1>
+      <button id="float" type="button">Zwevend venster</button>
+    </header>
+    <p id="float-status" role="status"></p>
+    <div id="cockpit">
+      <button id="return" type="button" hidden>Terug naar normaal venster</button>
+      <p class="notice">Prototype · fictieve gegevens</p>
+      <section aria-labelledby="attention">
+        <h2 id="attention">Jouw aandacht</h2>
+        <article id="action">
+          <h3>Actie · Ontwerp beoordelen</h3>
+          <p>Atlas · Bevestig de navigatie zodat de bouw kan beginnen.</p>
+          <details>
+            <summary>Waar en wat gebeurt hierna?</summary>
+            <p><a id="action-source" href="atlas-ontwerp.html" target="_blank" rel="noopener">Ontwerpdossier Atlas (nieuw tabblad)</a></p>
+            <p>Na je besluit werkt de agent de gekozen navigatie uit.</p>
+          </details>
+        </article>
+        <article id="result">
+          <h3><span id="result-label">Nieuw resultaat</span> · Zoekprototype</h3>
+          <p>Nova · Het zoekprototype is beschikbaar.</p>
+          <button id="ack" type="button">Markeer als gezien</button>
+          <p id="ack-status" role="status"></p>
+        </article>
+        <article id="blocker">
+          <h3>Blokkade · Testomgeving onbereikbaar</h3>
+          <p>Nova · Volgende stap: oorzaak onderzoeken.</p>
+        </article>
+      </section>
+      <section aria-labelledby="projects">
+        <h2 id="projects">Projecten</h2>
+        <article>
+          <h3>Atlas</h3>
+          <p>Laatst gemeld om <time datetime="10:15">10:15</time> · Wacht op ontwerpbesluit</p>
+        </article>
+        <article>
+          <h3>Nova</h3>
+          <p>Huidige status onbekend · Laatste signaal om <time datetime="09:00">09:00</time></p>
+        </article>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
