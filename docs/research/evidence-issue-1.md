@@ -106,3 +106,11 @@ No writes; no content of the private repository is stored here.
 - **Decision:** Write a complete claim to a private temporary file and publish it exclusively using a hard link in the same directory. The final filename remains the ownership boundary. Incomplete claims from earlier versions remain occupied and are reported as unknown. Neither outcome permits a repeat send.
 - **Evidence:** The Node suite passed 41/41. Eight independent processes compete for the same ID. Exactly one claims it and the others read a complete record. A separate test checks that a partial legacy record stays occupied. All dispatch tests use simulated responses. Git diff whitespace checks passed.
 - **Assumptions and review:** The ledger uses a local filesystem with hard-link support. A process killed before temporary-file cleanup can leave an unused temporary file. The change addresses process races and interruption. Crash durability after power loss was not verified. Review claim ownership and failure handling on the follow-up head.
+
+## 2026-12-10 — Offline rehearsal
+
+- **Owner and scope:** Codex, with owner authorization to start the offline preparation. The branch builds on the atomic local dispatch ledger in PR #11. No live dispatch or sandbox credentials.
+- **Decision:** One fixture with 20 fictitious tasks, a pinned content digest and simulated sends through the existing dispatchers. Both agents get the same task and distinct correlation checks. Reopening the ledger returns prior evidence and never repeats an uncertain send.
+- **Evidence:** Local Node suite 42/42, including a CLI regression for success, duplicate runs, missing receipt, simulated timeout, and an interrupted claim. The workflow reuses the read-only research CI.
+- **Remaining:** Validate the live sandbox identity and provider behavior separately. The offline ledger stays local and does not provide production or cross-runner guarantees.
+- **Codex reporting follow-up:** Added an optional Dutch Markdown summary with separate send, receipt and result columns and a comparison against the independently specified fixture tally. The existing JSON output stays the default. Local suite passed 43/43; a regression covers a correct result without a receipt and an uncertain send reopened without retransmission. All outputs are simulated.
