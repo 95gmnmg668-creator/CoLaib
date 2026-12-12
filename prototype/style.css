@@ -4,6 +4,7 @@
   background: #18191c;
   color: #f4f4f5;
   --action-accent: #c5ff57;
+  --go-accent: #c77dff;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-size: 0.875rem; }
@@ -37,7 +38,7 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
 #offline-choice { margin-block-start: 6px; }
 #offline-choice fieldset { padding: 4px 6px; margin: 0 0 4px; min-inline-size: 0; }
 #offline-choice label { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; }
-#offline-go:not(:disabled) { color: #c77dff; }
+#offline-go:not(:disabled) { color: var(--go-accent); }
 #offline-decision:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 #snapshot-projects { display: grid; gap: 8px; }
