@@ -323,6 +323,43 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.ok(await demo.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await demo.close();
     }
+    const queues = await browser.newPage({ viewport: { width: 320, height: 420 } });
+    await queues.clock.install();
+    await queues.goto(prototypeUrl);
+    const atlasPause = queues.getByRole('button', { name: 'Wachtrij van Atlas pauzeren' });
+    const atlasResume = queues.getByRole('button', { name: 'Wachtrij van Atlas hervatten' });
+    const novaPause = queues.getByRole('button', { name: 'Wachtrij van Nova pauzeren' });
+    const novaResume = queues.getByRole('button', { name: 'Wachtrij van Nova hervatten' });
+    await atlasPause.focus();
+    await queues.keyboard.press('Space');
+    assert.equal(await atlasResume.isVisible(), true);
+    assert.equal(await novaPause.isVisible(), true);
+    await queues.getByRole('radio', { name: 'Compacte indeling' }).check();
+    await queues.getByRole('button', { name: 'Go', exact: true }).click();
+    const queueRunStatus = queues.locator('#offline-status');
+    await queues.clock.fastForward(14000);
+    assert.match(await queueRunStatus.textContent(), /Taak wacht in gepauzeerde wachtrij/);
+    await novaPause.click();
+    await atlasResume.click();
+    await atlasPause.click();
+    await queues.clock.fastForward(14000);
+    assert.match(await queueRunStatus.textContent(), /Taak wacht in gepauzeerde wachtrij/);
+    await atlasResume.click();
+    assert.equal(await novaResume.isVisible(), true);
+    await queues.clock.runFor(3000);
+    assert.equal(await queueRunStatus.textContent(), 'Bezig (gesimuleerd)');
+    await atlasPause.click();
+    assert.equal(await queueRunStatus.textContent(), 'Bezig (gesimuleerd)');
+    await queues.locator('#float').click();
+    await queues.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('#cockpit'));
+    assert.equal(await queues.evaluate(() => {
+      const doc = documentPictureInPicture.window.document;
+      return doc.querySelectorAll('[data-queue-project][data-paused]').length;
+    }), 2);
+    await queues.evaluate(() => documentPictureInPicture.window.close());
+    await atlasResume.waitFor();
+    await queues.close();
+
     console.log('Passed: narrow reflow, text scaling, axe main/PiP, keyboard navigation and activation, PiP focus/style, acknowledgement, return/reopen/native close, API and stylesheet fallback.');
   } finally {
     await browser.close();
