@@ -180,6 +180,21 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     ]);
     assert.equal(await page.locator('#snapshot-items a').getAttribute('href'), snapshot.humanActions[0].source.url);
     assert.equal(await page.locator('#snapshot-time').getAttribute('datetime'), snapshot.observedAt);
+    assert.match(await page.locator('#snapshot-age').textContent(), /\d+ dagen oud/);
+    const second = { ...snapshot, repo: 'voorbeeld/tweede-project', results: [{ what: 'Tweede fictief resultaat' }] };
+    await statusFile.setInputFiles({
+      name: 'second.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(second)),
+    });
+    await page.getByText('Tweede fictief resultaat', { exact: true }).waitFor();
+    const loadedProject = page.getByLabel('Geladen project');
+    await loadedProject.selectOption({ label: snapshot.repo });
+    await project.waitFor();
+    await loadedProject.selectOption({ label: second.repo });
+    await page.getByText('Tweede fictief resultaat', { exact: true }).waitFor();
+    await loadedProject.selectOption({ label: snapshot.repo });
+    await project.waitFor();
 
     await statusFile.setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('<html>') });
     await page.getByText('Dit bestand bevat geen leesbare JSON. De vorige momentopname blijft zichtbaar.').waitFor();
