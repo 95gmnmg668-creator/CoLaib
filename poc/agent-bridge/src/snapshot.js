@@ -9,7 +9,6 @@ import { codexReviewExecution, reviewResult, ownerActionsFromStatus, ownerSectio
 export async function snapshot(github, { repo, statusIssue, ownerNames = ['owner'], ackAuthors = {}, maxPulls = 10 }) {
   const section = ownerSection(ownerNames);
   const [owner, name] = repo.split('/');
-  const observedAt = new Date().toISOString();
   const records = [];
   const invalid = [];
 
@@ -44,7 +43,7 @@ export async function snapshot(github, { repo, statusIssue, ownerNames = ['owner
 
   return {
     repo,
-    ...snapshotFromRecords(records, { now: new Date(observedAt), ackAuthors }),
+    ...snapshotFromRecords(records, { ackAuthors }),
     openPulls: { scanned: pulls.length, hasMore: Boolean(moreOpenPulls) },
     invalid,
     stats: { ...github.stats },

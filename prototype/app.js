@@ -4,12 +4,21 @@ const panel = document.querySelector('#cockpit');
 const main = panel.parentElement;
 const floatButton = document.querySelector('#float');
 const returnButton = document.querySelector('#return');
+const densityButton = document.querySelector('#density');
+const windowControls = document.querySelector('#window-controls');
+const floatingControls = document.querySelector('#floating-controls');
 const ack = document.querySelector('#ack');
-const openLabel = floatButton.textContent;
+const openLabel = floatButton.getAttribute('aria-label');
 const status = document.querySelector('#float-status');
 
 let floating = null;
 let opening = false;
+
+densityButton.addEventListener('click', () => {
+  const compact = panel.classList.toggle('is-compact');
+  densityButton.setAttribute('aria-pressed', String(compact));
+  densityButton.title = compact ? 'Ruimer weergeven' : 'Compacter weergeven';
+});
 
 ack.addEventListener('click', () => {
   if (ack.getAttribute('aria-disabled') === 'true') return;
@@ -18,13 +27,64 @@ ack.addEventListener('click', () => {
   ack.setAttribute('aria-disabled', 'true');
 });
 
+const offlineChoice = panel.querySelector('#offline-choice');
+const offlineGo = panel.querySelector('#offline-go');
+const offlineDecision = panel.querySelector('#offline-decision');
+const offlineStatus = panel.querySelector('#offline-status');
+const offlineLastSignal = panel.querySelector('#offline-last-signal');
+const offlineSignalTime = offlineLastSignal.querySelector('time');
+const simulateMissingSignal = new URLSearchParams(window.location.search).get('offline-signaal') === 'uitblijft';
+// The fixture uses seconds so that a tester can observe each state in one short pass.
+const offlineSignalTimeout = 12000;
+
+offlineChoice.addEventListener('change', () => {
+  offlineGo.disabled = !offlineChoice.querySelector('input:checked');
+});
+
+function recordSimulatedStart() {
+  const receivedAt = new Date();
+  offlineSignalTime.dateTime = receivedAt.toISOString();
+  offlineSignalTime.textContent = receivedAt.toLocaleTimeString('nl-NL');
+  offlineLastSignal.hidden = false;
+  offlineStatus.textContent = 'Bezig (gesimuleerd)';
+  window.setTimeout(() => {
+    offlineStatus.textContent = 'Actuele status onbekend (gesimuleerd signaal verouderd)';
+  }, offlineSignalTimeout);
+}
+
+offlineChoice.addEventListener('submit', event => {
+  event.preventDefault();
+  const choice = offlineChoice.querySelector('input:checked');
+  if (!choice || !offlineDecision.hidden) return;
+
+  offlineDecision.textContent = 'Keuze bevestigd: ' + choice.value;
+  offlineDecision.hidden = false;
+  offlineStatus.textContent = 'Offline proef (gesimuleerd)';
+  offlineDecision.focus();
+  offlineChoice.closest('article').hidden = true;
+
+  window.setTimeout(() => {
+    offlineStatus.textContent = 'Wacht op bevestiging (gesimuleerd)';
+    if (simulateMissingSignal) {
+      window.setTimeout(() => {
+        offlineStatus.textContent = 'Actuele status onbekend (geen gesimuleerd signaal ontvangen)';
+      }, offlineSignalTimeout);
+    } else {
+      window.setTimeout(recordSimulatedStart, 1800);
+    }
+  }, 1200);
+});
+
 function returnToMainWindow() {
   main.append(panel);
+  windowControls.prepend(densityButton);
+  floatingControls.hidden = true;
   returnButton.hidden = true;
   returnButton.autofocus = false;
   floating = null;
   floatButton.disabled = false;
-  floatButton.textContent = openLabel;
+  floatButton.setAttribute('aria-label', openLabel);
+  floatButton.title = openLabel;
   status.textContent = '';
   floatButton.focus();
 }
@@ -77,9 +137,12 @@ floatButton.addEventListener('click', async () => {
     returnButton.autofocus = true;
     floatingMain.append(panel);
     doc.body.append(floatingMain);
+    floatingControls.prepend(densityButton);
+    floatingControls.hidden = false;
     returnButton.hidden = false;
     floatButton.disabled = false;
-    floatButton.textContent = 'Zwevend venster sluiten';
+    floatButton.setAttribute('aria-label', 'Zwevend venster sluiten');
+    floatButton.title = 'Zwevend venster sluiten';
     status.textContent = 'CoLaib staat in het zwevende venster.';
     returnButton.focus();
     opened.requestAnimationFrame(() => {
@@ -95,17 +158,275 @@ floatButton.addEventListener('click', async () => {
   }
 });
 
-const offlineStart = document.querySelector('#offline-start');
-const offlineStatus = document.querySelector('#offline-status');
+const snapshotFile = document.querySelector('#snapshot-file');
+const snapshotStatus = document.querySelector('#snapshot-status');
+const snapshotView = document.querySelector('#snapshot-view');
+const snapshotProjects = document.querySelector('#snapshot-projects');
+const snapshotSelect = document.querySelector('#snapshot-select');
+const snapshotChoice = document.querySelector('#snapshot-project-choice');
+const loadedSnapshots = new Map();
 
-offlineStart.addEventListener('click', () => {
-  if (offlineStart.getAttribute('aria-disabled') === 'true') return;
-  offlineStart.setAttribute('aria-disabled', 'true');
-  offlineStatus.textContent = 'Proefopdracht loopt…';
+snapshotSelect.addEventListener('change', () => {
+  const selected = loadedSnapshots.get(snapshotSelect.value);
+  if (!selected) return;
+  showLoadedSnapshots(selected);
+  snapshotStatus.textContent = 'Momentopname van het gekozen project geladen.';
+});
+const snapshotGroups = [
+  ['humanActions', 'Jouw acties', 'what'],
+  ['results', 'Nieuwe resultaten', 'what'],
+  ['blockers', 'Blokkades', 'what'],
+  ['executions', 'Agentstatus', 'agent'],
+];
+const executionLabels = new Map([
+  ['requested', 'Aangevraagd'], ['accepted', 'Ontvangen'], ['running', 'Liep'],
+  ['completed', 'Afgerond'], ['failed', 'Mislukt'], ['cancelled', 'Geannuleerd'],
+]);
 
-  window.setTimeout(() => {
-    offlineStatus.textContent = 'Proefopdracht afgerond. Fictief resultaat: ontwerpnotitie gecontroleerd.';
-    offlineStart.textContent = 'Proefopdracht opnieuw starten';
-    offlineStart.removeAttribute('aria-disabled');
-  }, 2000);
+function updateSnapshotAge(card) {
+  const snapshotTime = card.querySelector('.snapshot-time');
+  const snapshotAge = card.querySelector('.snapshot-age');
+  const ageMinutes = Math.floor((Date.now() - Date.parse(snapshotTime.dateTime)) / 60000);
+  if (!Number.isFinite(ageMinutes)) return;
+  if (ageMinutes < 0) {
+    snapshotAge.textContent = ' · Leeftijd onbekend';
+    return;
+  }
+  const hours = Math.floor(ageMinutes / 60);
+  const days = Math.floor(hours / 24);
+  let age = 'Minder dan een minuut oud';
+  if (days) age = days + (days === 1 ? ' dag oud' : ' dagen oud');
+  else if (hours) age = hours + ' uur oud';
+  else if (ageMinutes) age = ageMinutes + (ageMinutes === 1 ? ' minuut oud' : ' minuten oud');
+  snapshotAge.textContent = ' · ' + age + (ageMinutes >= 30 ? ' · Verouderd' : '');
+}
+
+window.setInterval(() => {
+  for (const card of snapshotProjects.children) updateSnapshotAge(card);
+}, 30000);
+
+function createSnapshotCard(snapshot) {
+  if (snapshot?.live !== false || typeof snapshot.observedAt !== 'string'
+    || !Number.isFinite(Date.parse(snapshot.observedAt))
+    || !snapshotGroups.every(([key, , field]) => Array.isArray(snapshot[key])
+      && snapshot[key].every(item => typeof item?.[field] === 'string' && item[field].trim()))) {
+    throw new Error('Dit JSON-bestand is geen CoLaib-momentopname.');
+  }
+
+  // Create nodes in the current document so this also works in the floating window.
+  const doc = snapshotView.ownerDocument;
+  const items = snapshotGroups.map(([key, label, field]) => {
+    const group = doc.createElement('div');
+    const heading = doc.createElement('h5');
+    heading.textContent = label;
+    const list = doc.createElement('ul');
+    for (const item of snapshot[key]) {
+      const row = doc.createElement('li');
+      row.textContent = key === 'executions'
+        ? item[field] + ' · ' + (executionLabels.get(item.state) ?? 'Onbekend')
+        : item[field];
+      if (key === 'humanActions') {
+        row.classList.add('snapshot-action');
+        for (const detail of ['why', 'where', 'next']) {
+          if (typeof item[detail] !== 'string' || !item[detail].trim()) continue;
+          const paragraph = doc.createElement('p');
+          paragraph.textContent = item[detail];
+          row.append(paragraph);
+        }
+      }
+      try {
+        const url = new URL(item.source?.url);
+        if (url.protocol === 'https:' && url.hostname === 'github.com' && !url.username && !url.password) {
+          const source = doc.createElement('a');
+          source.href = url.href;
+          source.textContent = 'Bron op GitHub (nieuw tabblad)';
+          source.target = '_blank';
+          source.rel = 'noopener noreferrer';
+          row.append(doc.createTextNode(' '), source);
+        }
+      } catch {
+        // A snapshot can omit its source links.
+      }
+      list.append(row);
+    }
+    group.append(heading);
+    if (list.childElementCount) {
+      group.append(list);
+    } else {
+      const empty = doc.createElement('p');
+      empty.textContent = 'Niets in deze momentopname.';
+      group.append(empty);
+    }
+    return group;
+  });
+  const card = doc.createElement('details');
+  card.className = 'snapshot-card';
+  const summary = doc.createElement('summary');
+  const name = doc.createElement('h4');
+  name.textContent = typeof snapshot.repo === 'string' && snapshot.repo.trim()
+    ? snapshot.repo : 'Geïmporteerde projectstatus';
+  const timestamp = doc.createElement('span');
+  timestamp.className = 'snapshot-timestamp';
+  const time = doc.createElement('time');
+  time.className = 'snapshot-time';
+  time.dateTime = snapshot.observedAt;
+  time.textContent = new Date(snapshot.observedAt).toLocaleString('nl-NL');
+  const age = doc.createElement('span');
+  age.className = 'snapshot-age';
+  timestamp.append('Momentopname van ', time, age);
+  summary.append(name, timestamp);
+  const content = doc.createElement('div');
+  content.className = 'snapshot-items';
+  content.append(...items);
+  card.append(summary, content);
+  updateSnapshotAge(card);
+  return card;
+}
+
+function showSnapshotView(example) {
+  snapshotView.hidden = false;
+  for (const element of panel.querySelectorAll('[data-example-content]')) {
+    element.hidden = !example;
+  }
+}
+
+function showLoadedSnapshots(selected) {
+  const cards = Array.from(loadedSnapshots.values(), entry => entry.card);
+  if (selected.card.parentElement !== snapshotProjects) {
+    snapshotProjects.replaceChildren(...cards);
+  }
+  for (const card of cards) updateSnapshotAge(card);
+  selected.card.open = true;
+  showSnapshotView(false);
+}
+
+document.querySelector('#snapshot-example').addEventListener('click', () => {
+  const example = createSnapshotCard({
+    "repo": "voorbeeld/atlas",
+    "observedAt": "2026-12-12T08:07:47.476Z",
+    "live": false,
+    "humanActions": [
+      {
+        "kind": "human_action",
+        "id": "check-design",
+        "state": "open",
+        "what": "Beoordeel het voorbeeldontwerp",
+        "why": "De volgende stap vraagt jouw keuze.",
+        "where": "Project Atlas",
+        "next": "Daarna kan de agent verder."
+      }
+    ],
+    "results": [
+      {
+        "kind": "result",
+        "id": "search-prototype",
+        "state": "new",
+        "what": "De zoekproef is afgerond."
+      }
+    ],
+    "blockers": [
+      {
+        "kind": "blocker",
+        "id": "test-environment",
+        "state": "open",
+        "what": "De fictieve testomgeving is onbereikbaar."
+      }
+    ],
+    "executions": [
+      {
+        "kind": "execution",
+        "id": "review",
+        "agent": "Codex",
+        "state": "completed"
+      }
+    ],
+    "commands": []
+  });
+  example.open = true;
+  snapshotProjects.replaceChildren(example);
+  showSnapshotView(true);
+  snapshotSelect.value = '';
+  snapshotStatus.textContent = 'Voorbeeldstatus geladen.';
+});
+
+snapshotFile.addEventListener('change', async () => {
+  const file = snapshotFile.files[0];
+  if (!file) return;
+  snapshotFile.disabled = true;
+  snapshotStatus.textContent = 'Statusbestand laden…';
+  try {
+    if (file.size > 1024 * 1024) throw new Error('Dit bestand is groter dan 1 MB.');
+    const contents = await file.text();
+    let snapshot;
+    try {
+      snapshot = JSON.parse(contents);
+    } catch {
+      throw new Error('Dit bestand bevat geen leesbare JSON.');
+    }
+    loadProjectSnapshot(snapshot, file.name);
+  } catch (error) {
+    const message = error.name === 'NotReadableError'
+      ? 'De browser kon dit bestand niet openen.'
+      : error.message;
+    snapshotStatus.textContent = snapshotView.hidden
+      ? message
+      : message + ' De vorige momentopname blijft zichtbaar.';
+  } finally {
+    snapshotFile.value = '';
+    snapshotFile.disabled = false;
+  }
+});
+
+
+function loadProjectSnapshot(snapshot, filename) {
+  const card = createSnapshotCard(snapshot);
+  const repo = typeof snapshot.repo === 'string' ? snapshot.repo.trim() : '';
+  const key = repo ? 'repo:' + repo.toLowerCase() : 'file:' + filename;
+  const previous = loadedSnapshots.get(key);
+  const showingLoadedCards = Array.from(loadedSnapshots.values())
+    .some(entry => entry.card.parentElement === snapshotProjects);
+  if (!previous) {
+    const option = snapshotSelect.ownerDocument.createElement('option');
+    option.value = key;
+    option.textContent = repo || filename;
+    snapshotSelect.append(option);
+  }
+  if (showingLoadedCards) {
+    if (previous) previous.card.replaceWith(card);
+    else snapshotProjects.append(card);
+  }
+  const entry = { snapshot, card };
+  loadedSnapshots.set(key, entry);
+  showLoadedSnapshots(entry);
+  snapshotStatus.textContent = 'Statusbestand geladen.';
+  snapshotSelect.value = key;
+  snapshotChoice.hidden = false;
+}
+
+const snapshotRefresh = document.querySelector('#snapshot-refresh');
+snapshotRefresh.addEventListener('click', async () => {
+  snapshotRefresh.disabled = true;
+  snapshotStatus.textContent = 'CoLaib-momentopname ophalen…';
+  try {
+    const response = await window.fetch('https://95gmnmg668-creator.github.io/CoLaib/snapshot.json', {
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error('Publicatie niet beschikbaar');
+    const snapshot = await response.json();
+    if (snapshot?.repo !== '95gmnmg668-creator/CoLaib') throw new Error('Onverwacht project');
+    const previous = loadedSnapshots.get('repo:95gmnmg668-creator/colaib');
+    if (previous && Date.parse(snapshot.observedAt) < Date.parse(previous.snapshot.observedAt)) {
+      throw new Error('Een nieuwere momentopname is al geladen');
+    }
+    loadProjectSnapshot(snapshot, 'snapshot.json');
+    snapshotStatus.textContent = 'Laatste gepubliceerde CoLaib-momentopname geladen.';
+  } catch {
+    snapshotStatus.textContent = snapshotView.hidden
+      ? 'De gepubliceerde CoLaib-momentopname kon niet worden opgehaald.'
+      : 'Verversen mislukt. De vorige momentopname blijft zichtbaar.';
+  } finally {
+    snapshotRefresh.disabled = false;
+  }
 });

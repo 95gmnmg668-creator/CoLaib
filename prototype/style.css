@@ -3,6 +3,7 @@
   font: 100%/1.45 system-ui, sans-serif;
   background: #18191c;
   color: #f4f4f5;
+  --action-accent: #c5ff57;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-size: 0.875rem; }
@@ -24,11 +25,91 @@ button {
   padding: 6px 9px;
   min-height: 32px;
 }
-a:link, a:visited { color: #a9d7ff; }
-button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid #a9d7ff; outline-offset: 3px; }
+a:link, a:visited { color: inherit; text-decoration: underline; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 summary { padding: 4px 0; }
 button:disabled, button[aria-disabled="true"] { cursor: default; }
 @media (max-width: 380px) {
   header { align-items: flex-start; flex-wrap: wrap; }
   main { overflow-wrap: anywhere; }
 }
+
+#offline-choice { margin-block-start: 6px; }
+#offline-choice fieldset { padding: 4px 6px; margin: 0 0 4px; min-inline-size: 0; }
+#offline-choice label { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; }
+#offline-go:not(:disabled) { color: #c77dff; }
+#offline-decision:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+#snapshot-projects { display: grid; gap: 8px; }
+
+.snapshot-card {
+  border-radius: 8px;
+  background: #23252a;
+}
+
+.snapshot-card > summary { padding: 8px 10px; }
+.snapshot-card > summary h4 { display: inline; margin: 0; }
+.snapshot-timestamp { display: block; color: #c4c5cc; font-size: .8125rem; }
+.snapshot-items { padding: 0 10px 8px; }
+.snapshot-items h5 { margin: 8px 0 4px; font-size: inherit; }
+
+#snapshot-file {
+  max-width: 100%;
+}
+
+#snapshot-view {
+  overflow-wrap: anywhere;
+}
+
+#snapshot-select {
+  max-width: 100%;
+}
+
+
+#action,
+.snapshot-action {
+  border-inline-start: 3px solid var(--action-accent);
+}
+
+.snapshot-action {
+  padding-inline-start: 8px;
+}
+
+
+.icon-button:not([hidden]) {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 32px;
+  min-block-size: 32px;
+  padding: 5px;
+  vertical-align: middle;
+}
+
+.icon-button svg {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.window-controls:not([hidden]) {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+#density[aria-pressed="true"] {
+  border-color: var(--action-accent);
+}
+
+#cockpit.is-compact article {
+  padding-block: 5px;
+  margin-bottom: 4px;
+}
+
+#cockpit.is-compact h2 { margin-block: 9px 4px; }
+#cockpit.is-compact p { margin-block: 2px; }
+#cockpit.is-compact summary { padding-block: 2px; }

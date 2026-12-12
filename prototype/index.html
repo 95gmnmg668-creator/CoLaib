@@ -11,27 +11,40 @@
   <main>
     <header>
       <h1>CoLaib</h1>
-      <button id="float" type="button">Zwevend venster</button>
+      <div id="window-controls" class="window-controls">
+        <button id="density" class="icon-button" type="button" aria-label="Compacte weergave" aria-pressed="false" title="Compacter weergeven"><span aria-hidden="true">≡</span></button>
+        <button id="float" class="icon-button" type="button" aria-label="Zwevend venster" title="Zwevend venster"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="11" width="7" height="5" rx="1"/></svg></button>
+      </div>
     </header>
     <p id="float-status" role="status"></p>
     <div id="cockpit">
-      <button id="return" type="button" hidden>Terug naar normaal venster</button>
-      <p class="notice">Prototype · fictieve gegevens</p>
-      <section aria-labelledby="attention">
+      <div id="floating-controls" class="window-controls" hidden>
+        <button id="return" class="icon-button" type="button" aria-label="Terug naar normaal venster" title="Terug naar normaal venster" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg></button>
+      </div>
+      <p class="notice" data-example-content>Voorbeeldprojecten · fictieve gegevens</p>
+      <section aria-labelledby="attention" data-example-content>
         <h2 id="attention">Jouw aandacht</h2>
         <article id="action">
-          <h3>Actie · Ontwerp beoordelen</h3>
-          <p>Atlas · Bevestig de navigatie zodat de bouw kan beginnen.</p>
+          <h3>Atlas · Kies de indeling</h3>
+          <p>Kies hoe het zoekscherm wordt ingedeeld. Daarna kan de agent die keuze uitwerken.</p>
           <details>
             <summary>Waar en wat gebeurt hierna?</summary>
             <p><a id="action-source" href="atlas-ontwerp.html" target="_blank" rel="noopener">Ontwerpdossier Atlas (nieuw tabblad)</a></p>
             <p>Na je besluit werkt de agent de gekozen navigatie uit.</p>
           </details>
+          <form id="offline-choice">
+            <fieldset>
+              <legend>Indeling zoekscherm (gesimuleerd)</legend>
+              <label><input type="radio" name="layout" value="Compacte indeling" required> Compacte indeling</label>
+              <label><input type="radio" name="layout" value="Ruime indeling" required> Ruime indeling</label>
+            </fieldset>
+            <button id="offline-go" type="submit" disabled>Go</button>
+          </form>
         </article>
         <article id="result">
           <h3><span id="result-label">Nieuw resultaat</span> · Zoekprototype</h3>
           <p>Nova · Het zoekprototype is beschikbaar.</p>
-          <button id="ack" type="button">Markeer als gezien</button>
+          <button id="ack" class="icon-button" type="button" aria-label="Markeer als gezien" title="Markeer als gezien"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button>
           <p id="ack-status" role="status"></p>
         </article>
         <article id="blocker">
@@ -39,17 +52,32 @@
           <p>Nova · Volgende stap: oorzaak onderzoeken.</p>
         </article>
       </section>
-      <section aria-labelledby="projects">
+      <section aria-labelledby="snapshot-heading">
+        <h2 id="snapshot-heading">Projectstatus laden</h2>
+        <p>Lees een CoLaib-statusbestand op dit apparaat.</p>
+        <p><button id="snapshot-refresh" class="icon-button" type="button" aria-label="Ververs CoLaib-status" title="Ververs CoLaib-status"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 8a7 7 0 0 1 11-2l3 3M4 15l3 3a7 7 0 0 0 11-2"/></svg></button></p>
+        <p><button id="snapshot-example" type="button">Laad voorbeeldstatus</button></p>
+        <label for="snapshot-file">CoLaib-statusbestand (JSON)</label>
+        <input id="snapshot-file" type="file" accept=".json,application/json" aria-describedby="snapshot-status">
+        <p id="snapshot-project-choice" hidden>
+          <label for="snapshot-select">Geladen project</label>
+          <select id="snapshot-select" aria-describedby="snapshot-status">
+            <option value="" disabled>Kies een geladen project</option>
+          </select>
+        </p>
+        <p id="snapshot-status" role="status"></p>
+        <section id="snapshot-view" aria-labelledby="snapshot-projects-heading" hidden>
+          <h3 id="snapshot-projects-heading">Projecten</h3>
+          <div id="snapshot-projects"></div>
+        </section>
+      </section>
+      <section aria-labelledby="projects" data-example-content>
         <h2 id="projects">Projecten</h2>
         <article>
           <h3>Atlas</h3>
-          <p>Laatst gemeld om <time datetime="10:15">10:15</time> · Wacht op ontwerpbesluit</p>
-          <details>
-            <summary>Offline proef (gesimuleerd)</summary>
-            <p>Deze proef simuleert één opdracht en gebruikt fictieve gegevens.</p>
-            <button id="offline-start" type="button">Start proefopdracht</button>
-            <p id="offline-status" role="status">Nog niet gestart.</p>
-          </details>
+          <p id="offline-decision" tabindex="-1" hidden></p>
+          <p id="offline-status" role="status">Wacht op ontwerpbesluit</p>
+          <p id="offline-last-signal" hidden>Laatste gesimuleerde signaal om <time></time></p>
         </article>
         <article>
           <h3>Nova</h3>

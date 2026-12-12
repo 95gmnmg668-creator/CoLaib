@@ -6,7 +6,12 @@ import { commandStatus, freshness } from './commands.js';
 
 export function snapshotFromRecords(records, { now = new Date(), ackTimeoutMs, ackAuthors = {} } = {}) {
   const folded = foldRecords(records.filter((r) => r.kind !== 'ack'));
-  const label = (r) => ({ ...r, freshness: freshness(r.source?.updatedAt ?? r.at, { now }).state });
+  const label = (record) => {
+    const signalAt = record.kind === 'execution'
+      ? record.at ?? record.source?.updatedAt
+      : record.source?.updatedAt ?? record.at;
+    return { ...record, freshness: freshness(signalAt, { now }).state };
+  };
   const by = (kind) => folded.filter((r) => r.kind === kind);
   return {
     observedAt: now.toISOString(),

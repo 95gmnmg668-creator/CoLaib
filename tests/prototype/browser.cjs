@@ -48,10 +48,19 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await checkTextScaling();
     assert.equal(await page.locator('#result-label').textContent(), 'Nieuw resultaat');
     await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'density');
+    await page.keyboard.press('Space');
+    assert.equal(await page.locator('#density').getAttribute('aria-pressed'), 'true');
+    await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => documentPictureInPicture.window?.document.activeElement?.id === 'return');
     await page.waitForFunction(() => documentPictureInPicture.window?.document.styleSheets.length === 1);
+    assert.equal(await page.evaluate(() => {
+      const doc = documentPictureInPicture.window.document;
+      return doc.querySelector('#cockpit').classList.contains('is-compact') &&
+        doc.querySelector('#density').nextElementSibling.id === 'return';
+    }), true);
     assert.equal(await page.locator('#float-status').textContent(), 'CoLaib staat in het zwevende venster.');
     await audit(true);
     const floatingSource = await page.evaluate(() =>
@@ -91,9 +100,11 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     });
     await page.evaluate(() => documentPictureInPicture.window.document.querySelector('#return').click());
     await page.waitForFunction(() => document.activeElement.id === 'float' && !!document.querySelector('#cockpit'));
+    assert.equal(await page.locator('#density').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#density + #float').count(), 1);
     assert.equal(await page.locator('#ack').getAttribute('aria-disabled'), 'true');
     assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
-    assert.equal(await page.getByRole('heading', { name: 'Actie · Ontwerp beoordelen' }).count(), 1);
+    assert.equal(await page.getByRole('heading', { name: 'Atlas · Kies de indeling' }).count(), 1);
     assert.equal(await page.getByRole("heading", { name: "Blokkade · Testomgeving onbereikbaar" }).count(), 1);
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !!documentPictureInPicture.window);
@@ -117,6 +128,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     assert.equal(await page.locator('#result-label').textContent(), 'Nieuw resultaat');
     assert.equal(await page.locator('#ack').isEnabled(), true);
     await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
@@ -124,6 +136,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     assert.equal(await page.locator('#action details').getAttribute('open'), '');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.name), 'layout');
     await page.keyboard.press('Tab');
     const acknowledgeFocus = await page.evaluate(() => {
       const active = document.activeElement;
@@ -139,6 +153,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'ack');
     await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.name), 'layout');
+    await page.keyboard.press('Shift+Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
     await page.keyboard.press('Shift+Tab');
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
@@ -150,31 +166,102 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await openedSource.getByRole('heading', { name: 'Ontwerpdossier Atlas' }).waitFor();
     assert.equal(openedSource.url(), floatingSource);
     await openedSource.close();
-    await page.clock.install();
-    const offline = page.getByText('Offline proef (gesimuleerd)', { exact: true });
-    const offlineStatus = page.locator('#offline-status');
-    const start = page.getByRole('button', { name: 'Start proefopdracht', exact: true });
-    await offline.focus();
+    await page.getByRole('button', { name: 'Laad voorbeeldstatus' }).click();
+    await page.getByRole('heading', { name: 'voorbeeld/atlas', exact: true }).waitFor();
+    const atlas = page.getByRole('heading', { name: 'Atlas', exact: true });
+    assert.equal(await atlas.isVisible(), true);
+    const statusFile = page.getByLabel('CoLaib-statusbestand (JSON)');
+    const snapshot = {
+      repo: 'voorbeeld/tijdelijke-test',
+      observedAt: '2026-12-01T10:00:00Z',
+      live: false,
+      humanActions: [{ what: 'Fictieve beslissing', source: { url: 'https://github.com/example/demo/issues/1' } }],
+      results: [{ what: 'Fictief resultaat', source: { url: 'http://example.test/unsafe' } }],
+      blockers: [{ what: 'Fictieve blokkade' }],
+      executions: [{ agent: 'Codex', state: 'completed' }],
+    };
+    await statusFile.setInputFiles({
+      name: 'snapshot.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(snapshot)),
+    });
+    const project = page.getByRole('heading', { name: snapshot.repo, exact: true });
+    await project.waitFor();
+    assert.equal(await atlas.isVisible(), false);
+    assert.deepEqual(await page.locator('.snapshot-items li').allTextContents(), [
+      'Fictieve beslissing Bron op GitHub (nieuw tabblad)',
+      'Fictief resultaat',
+      'Fictieve blokkade',
+      'Codex · Afgerond',
+    ]);
+    assert.equal(await page.locator('.snapshot-items a').getAttribute('href'), snapshot.humanActions[0].source.url);
+    assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), snapshot.observedAt);
+    assert.match(await page.locator('.snapshot-age').textContent(), /\d+ dagen oud/);
+    const second = { ...snapshot, repo: 'voorbeeld/tweede-project', observedAt: '2026-12-02T10:00:00Z', results: [{ what: 'Tweede fictief resultaat' }] };
+    await statusFile.setInputFiles({
+      name: 'second.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(second)),
+    });
+    await page.getByText('Tweede fictief resultaat', { exact: true }).waitFor();
+    const cards = page.locator('.snapshot-card');
+    assert.equal(await cards.count(), 2);
+    assert.deepEqual(await cards.locator('summary h4').allTextContents(), [snapshot.repo, second.repo]);
+    assert.deepEqual(await cards.locator('time').evaluateAll(times => times.map(time => time.dateTime)),
+      [snapshot.observedAt, second.observedAt]);
+    await cards.first().locator('summary').focus();
     await page.keyboard.press('Enter');
-    assert.equal(await offlineStatus.textContent(), 'Nog niet gestart.');
-    await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'offline-start');
-    await page.keyboard.press('Enter');
-    assert.equal(await start.getAttribute('aria-disabled'), 'true');
-    assert.equal(await offlineStatus.textContent(), 'Proefopdracht loopt…');
-    await offline.focus();
-    await page.keyboard.press('Enter');
-    assert.equal(await offlineStatus.isVisible(), false);
-    await page.getByRole('heading', { name: 'Nova', exact: true }).scrollIntoViewIfNeeded();
-    await page.clock.fastForward(2500);
-    await offline.focus();
-    await page.keyboard.press('Enter');
-    assert.equal(await offlineStatus.isVisible(), true);
-    assert.match(await offlineStatus.textContent(), /afgerond.*Fictief resultaat/);
-    const restart = page.getByRole('button', { name: 'Proefopdracht opnieuw starten', exact: true });
-    assert.equal(await restart.getAttribute('aria-disabled'), null);
+    assert.equal(await cards.first().getAttribute('open'), null);
+    const loadedProject = page.getByLabel('Geladen project');
+    await loadedProject.selectOption({ label: snapshot.repo });
+    await project.waitFor();
+    assert.notEqual(await cards.first().getAttribute('open'), null);
+    await loadedProject.selectOption({ label: second.repo });
+    await page.getByText('Tweede fictief resultaat', { exact: true }).waitFor();
+    await loadedProject.selectOption({ label: snapshot.repo });
+    await project.waitFor();
+
+    await statusFile.setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('<html>') });
+    await page.getByText('Dit bestand bevat geen leesbare JSON. De vorige momentopname blijft zichtbaar.').waitFor();
+    assert.equal(await project.isVisible(), true);
+    assert.equal(await atlas.isVisible(), false);
     await page.addScriptTag({ content: axe.source });
     await audit();
+    await page.getByRole('button', { name: 'Laad voorbeeldstatus' }).click();
+    await atlas.waitFor();
+    assert.equal(await project.isVisible(), false);
+    assert.equal(await cards.count(), 1);
+    await loadedProject.selectOption({ label: second.repo });
+    assert.equal(await cards.count(), 2);
+    await page.getByText('Tweede fictief resultaat', { exact: true }).waitFor();
+
+    await page.clock.install({ time: new Date('2026-12-01T10:00:00Z') });
+    const publishedUrl = 'https://95gmnmg668-creator.github.io/CoLaib/snapshot.json';
+    const published = { ...snapshot, repo: '95gmnmg668-creator/CoLaib' };
+    let publication = published;
+    await page.route(publishedUrl, route => publication
+      ? route.fulfill({ json: publication, headers: { 'Access-Control-Allow-Origin': '*' } })
+      : route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' } }));
+    await page.reload();
+    const refresh = page.getByRole('button', { name: 'Ververs CoLaib-status' });
+    await refresh.click();
+    await page.getByText('Laatste gepubliceerde CoLaib-momentopname geladen.').waitFor();
+    assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), published.observedAt);
+    assert.doesNotMatch(await page.locator('.snapshot-age').textContent(), /Verouderd/);
+    await page.clock.fastForward(31 * 60 * 1000);
+    await page.getByText(/31 minuten oud.*Verouderd/).waitFor();
+    publication = null;
+    await refresh.click();
+    await page.getByText('Verversen mislukt. De vorige momentopname blijft zichtbaar.').waitFor();
+    assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), published.observedAt);
+    assert.equal(await page.getByRole('heading', { name: published.repo, exact: true }).isVisible(), true);
+    publication = { ...published, observedAt: '2026-12-01T10:31:00Z' };
+    await refresh.click();
+    await page.getByText('Laatste gepubliceerde CoLaib-momentopname geladen.').waitFor();
+    assert.doesNotMatch(await page.locator('.snapshot-age').textContent(), /Verouderd/);
+    assert.equal(await cards.count(), 1);
+    assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), publication.observedAt);
+
     assert.deepEqual(errors, []);
     for (const [mode, message] of [
       ['unsupported', /niet ondersteund/],
@@ -194,6 +281,47 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.equal(await fallback.locator('#cockpit').isVisible(), true);
       assert.equal(await fallback.locator('#float').isEnabled(), true);
       await fallback.close();
+    }
+    for (const missing of [false, true]) {
+      const demo = await browser.newPage({ viewport: { width: 320, height: 420 } });
+      await demo.clock.install();
+      const url = new URL(prototypeUrl);
+      if (missing) url.searchParams.set('offline-signaal', 'uitblijft');
+      await demo.goto(url.href);
+      const go = demo.getByRole('button', { name: 'Go', exact: true });
+      assert.equal(await go.isDisabled(), true);
+      assert.equal(await demo.locator('#offline-choice input:checked').count(), 0);
+      await demo.getByRole('radio', { name: 'Compacte indeling' }).focus();
+      await demo.keyboard.press('Space');
+      const selection = missing ? 'Compacte indeling' : 'Ruime indeling';
+      if (!missing) await demo.keyboard.press('ArrowRight');
+      await go.focus();
+      await demo.keyboard.press('Enter');
+      assert.equal(await demo.locator('#action').isVisible(), false);
+      assert.equal(await demo.locator('#offline-decision').textContent(), 'Keuze bevestigd: ' + selection);
+      assert.equal(await demo.locator('#offline-status').textContent(), 'Offline proef (gesimuleerd)');
+      assert.equal(await demo.locator('#offline-last-signal').isVisible(), false);
+      await demo.clock.fastForward(1250);
+      assert.equal(await demo.locator('#offline-status').textContent(), 'Wacht op bevestiging (gesimuleerd)');
+      if (!missing) {
+        await demo.locator('#float').click();
+        await demo.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('#cockpit'));
+        await demo.clock.fastForward(1850);
+        const working = await demo.evaluate(() => {
+          const doc = documentPictureInPicture.window.document;
+          return { status: doc.querySelector('#offline-status').textContent,
+            timestamp: doc.querySelector('#offline-last-signal time').dateTime };
+        });
+        assert.equal(working.status, 'Bezig (gesimuleerd)');
+        assert.ok(Number.isFinite(Date.parse(working.timestamp)));
+        await demo.evaluate(() => documentPictureInPicture.window.close());
+        await demo.locator('#offline-status').waitFor();
+      }
+      await demo.clock.fastForward(12100);
+      assert.match(await demo.locator('#offline-status').textContent(), /^Actuele status onbekend/);
+      assert.equal(await demo.locator('#offline-last-signal').isVisible(), !missing);
+      assert.ok(await demo.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await demo.close();
     }
     console.log('Passed: narrow reflow, text scaling, axe main/PiP, keyboard navigation and activation, PiP focus/style, acknowledgement, return/reopen/native close, API and stylesheet fallback.');
   } finally {

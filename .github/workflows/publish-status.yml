@@ -1,0 +1,61 @@
+name: Publish public CoLaib status
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: colaib-public-status
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    if: github.repository == '95gmnmg668-creator/CoLaib' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Build a snapshot of public CoLaib data
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir published-status
+          node poc/agent-bridge/src/cli.js snapshot --repo 95gmnmg668-creator/CoLaib --status-issue 1 |
+            jq -e '{
+              repo, observedAt, live, openPulls,
+              humanActions: [.humanActions[] | {what, why, where, next, source: {url: .source.url}}],
+              results: [.results[] | {what, source: {url: .source.url}}],
+              blockers: [.blockers[] | {what, source: {url: .source.url}}],
+              executions: [.executions[] | {agent, state, source: {url: .source.url}}]
+            }' > published-status/snapshot.json
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: published-status
+
+  publish:
+    needs: snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish only snapshot.json
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
