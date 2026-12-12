@@ -118,6 +118,27 @@ const executionLabels = new Map([
   ['completed', 'Afgerond'], ['failed', 'Mislukt'], ['cancelled', 'Geannuleerd'],
 ]);
 
+const snapshotTime = document.querySelector('#snapshot-time');
+const snapshotAge = document.querySelector('#snapshot-age');
+
+function updateSnapshotAge() {
+  const ageMinutes = Math.floor((Date.now() - Date.parse(snapshotTime.dateTime)) / 60000);
+  if (!Number.isFinite(ageMinutes)) return;
+  if (ageMinutes < 0) {
+    snapshotAge.textContent = ' · Leeftijd onbekend';
+    return;
+  }
+  const hours = Math.floor(ageMinutes / 60);
+  const days = Math.floor(hours / 24);
+  let age = 'Minder dan een minuut oud';
+  if (days) age = days + (days === 1 ? ' dag oud' : ' dagen oud');
+  else if (hours) age = hours + ' uur oud';
+  else if (ageMinutes) age = ageMinutes + (ageMinutes === 1 ? ' minuut oud' : ' minuten oud');
+  snapshotAge.textContent = ' · ' + age + (ageMinutes >= 30 ? ' · Verouderd' : '');
+}
+
+window.setInterval(updateSnapshotAge, 30000);
+
 function showSnapshot(snapshot, { example = false } = {}) {
   if (snapshot?.live !== false || typeof snapshot.observedAt !== 'string'
     || !Number.isFinite(Date.parse(snapshot.observedAt))
@@ -173,19 +194,9 @@ function showSnapshot(snapshot, { example = false } = {}) {
   });
   snapshotView.querySelector('#snapshot-project').textContent =
     typeof snapshot.repo === 'string' && snapshot.repo.trim() ? snapshot.repo : 'Geïmporteerde projectstatus';
-  const time = snapshotView.querySelector('#snapshot-time');
-  time.dateTime = snapshot.observedAt;
-  time.textContent = new Date(snapshot.observedAt).toLocaleString('nl-NL');
-  const elapsedHours = Math.floor((Date.now() - Date.parse(snapshot.observedAt)) / 3600000);
-  const age = snapshotView.querySelector('#snapshot-age');
-  if (elapsedHours >= 24) {
-    const days = Math.floor(elapsedHours / 24);
-    age.textContent = ' · ' + days + (days === 1 ? ' dag oud' : ' dagen oud');
-  } else if (elapsedHours >= 1) {
-    age.textContent = ' · ' + elapsedHours + ' uur oud';
-  } else {
-    age.textContent = '';
-  }
+  snapshotTime.dateTime = snapshot.observedAt;
+  snapshotTime.textContent = new Date(snapshot.observedAt).toLocaleString('nl-NL');
+  updateSnapshotAge();
   snapshotItems.replaceChildren(...items);
   snapshotView.hidden = false;
   for (const element of panel.querySelectorAll('[data-example-content]')) {
@@ -254,18 +265,7 @@ snapshotFile.addEventListener('change', async () => {
     } catch {
       throw new Error('Dit bestand bevat geen leesbare JSON.');
     }
-    showSnapshot(snapshot);
-    const repo = typeof snapshot.repo === 'string' ? snapshot.repo.trim() : '';
-    const key = repo ? 'repo:' + repo.toLowerCase() : 'file:' + file.name;
-    if (!loadedSnapshots.has(key)) {
-      const option = snapshotSelect.ownerDocument.createElement('option');
-      option.value = key;
-      option.textContent = repo || file.name;
-      snapshotSelect.append(option);
-    }
-    loadedSnapshots.set(key, snapshot);
-    snapshotSelect.value = key;
-    snapshotChoice.hidden = false;
+    loadProjectSnapshot(snapshot, file.name);
   } catch (error) {
     const message = error.name === 'NotReadableError'
       ? 'De browser kon dit bestand niet openen.'
@@ -276,5 +276,49 @@ snapshotFile.addEventListener('change', async () => {
   } finally {
     snapshotFile.value = '';
     snapshotFile.disabled = false;
+  }
+});
+
+
+function loadProjectSnapshot(snapshot, filename) {
+  showSnapshot(snapshot);
+  const repo = typeof snapshot.repo === 'string' ? snapshot.repo.trim() : '';
+  const key = repo ? 'repo:' + repo.toLowerCase() : 'file:' + filename;
+  if (!loadedSnapshots.has(key)) {
+    const option = snapshotSelect.ownerDocument.createElement('option');
+    option.value = key;
+    option.textContent = repo || filename;
+    snapshotSelect.append(option);
+  }
+  loadedSnapshots.set(key, snapshot);
+  snapshotSelect.value = key;
+  snapshotChoice.hidden = false;
+}
+
+const snapshotRefresh = document.querySelector('#snapshot-refresh');
+snapshotRefresh.addEventListener('click', async () => {
+  snapshotRefresh.disabled = true;
+  snapshotStatus.textContent = 'CoLaib-momentopname ophalen…';
+  try {
+    const response = await window.fetch('https://95gmnmg668-creator.github.io/CoLaib/snapshot.json', {
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error('Publicatie niet beschikbaar');
+    const snapshot = await response.json();
+    if (snapshot?.repo !== '95gmnmg668-creator/CoLaib') throw new Error('Onverwacht project');
+    const previous = loadedSnapshots.get('repo:95gmnmg668-creator/colaib');
+    if (previous && Date.parse(snapshot.observedAt) < Date.parse(previous.observedAt)) {
+      throw new Error('Een nieuwere momentopname is al geladen');
+    }
+    loadProjectSnapshot(snapshot, 'snapshot.json');
+    snapshotStatus.textContent = 'Laatste gepubliceerde CoLaib-momentopname geladen.';
+  } catch {
+    snapshotStatus.textContent = snapshotView.hidden
+      ? 'De gepubliceerde CoLaib-momentopname kon niet worden opgehaald.'
+      : 'Verversen mislukt. De vorige momentopname blijft zichtbaar.';
+  } finally {
+    snapshotRefresh.disabled = false;
   }
 });

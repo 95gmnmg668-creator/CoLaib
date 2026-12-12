@@ -206,6 +206,31 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await atlas.waitFor();
     assert.equal(await project.isVisible(), false);
 
+    await page.clock.install({ time: new Date('2026-12-01T10:00:00Z') });
+    const publishedUrl = 'https://95gmnmg668-creator.github.io/CoLaib/snapshot.json';
+    const published = { ...snapshot, repo: '95gmnmg668-creator/CoLaib' };
+    let publication = published;
+    await page.route(publishedUrl, route => publication
+      ? route.fulfill({ json: publication, headers: { 'Access-Control-Allow-Origin': '*' } })
+      : route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' } }));
+    await page.reload();
+    const refresh = page.getByRole('button', { name: 'Ververs CoLaib-status' });
+    await refresh.click();
+    await page.getByText('Laatste gepubliceerde CoLaib-momentopname geladen.').waitFor();
+    assert.equal(await page.locator('#snapshot-time').getAttribute('datetime'), published.observedAt);
+    assert.doesNotMatch(await page.locator('#snapshot-age').textContent(), /Verouderd/);
+    await page.clock.fastForward(31 * 60 * 1000);
+    await page.getByText(/31 minuten oud.*Verouderd/).waitFor();
+    publication = null;
+    await refresh.click();
+    await page.getByText('Verversen mislukt. De vorige momentopname blijft zichtbaar.').waitFor();
+    assert.equal(await page.locator('#snapshot-time').getAttribute('datetime'), published.observedAt);
+    assert.equal(await page.getByRole('heading', { name: published.repo, exact: true }).isVisible(), true);
+    publication = { ...published, observedAt: '2026-12-01T10:31:00Z' };
+    await refresh.click();
+    await page.getByText('Laatste gepubliceerde CoLaib-momentopname geladen.').waitFor();
+    assert.doesNotMatch(await page.locator('#snapshot-age').textContent(), /Verouderd/);
+
     assert.deepEqual(errors, []);
     for (const [mode, message] of [
       ['unsupported', /niet ondersteund/],
