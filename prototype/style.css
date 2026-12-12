@@ -32,3 +32,11 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
   header { align-items: flex-start; flex-wrap: wrap; }
   main { overflow-wrap: anywhere; }
 }
+
+#snapshot-file {
+  max-width: 100%;
+}
+
+#snapshot-view {
+  overflow-wrap: anywhere;
+}
