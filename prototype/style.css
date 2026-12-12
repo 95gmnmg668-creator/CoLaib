@@ -40,3 +40,7 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
 #snapshot-view {
   overflow-wrap: anywhere;
 }
+
+#snapshot-select {
+  max-width: 100%;
+}

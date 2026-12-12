@@ -99,6 +99,14 @@ const snapshotFile = document.querySelector('#snapshot-file');
 const snapshotStatus = document.querySelector('#snapshot-status');
 const snapshotView = document.querySelector('#snapshot-view');
 const snapshotItems = document.querySelector('#snapshot-items');
+const snapshotSelect = document.querySelector('#snapshot-select');
+const snapshotChoice = document.querySelector('#snapshot-project-choice');
+const loadedSnapshots = new Map();
+
+snapshotSelect.addEventListener('change', () => {
+  showSnapshot(loadedSnapshots.get(snapshotSelect.value));
+  snapshotStatus.textContent = 'Momentopname van het gekozen project geladen.';
+});
 const snapshotGroups = [
   ['humanActions', 'Jouw acties', 'what'],
   ['results', 'Nieuwe resultaten', 'what'],
@@ -158,7 +166,7 @@ function showSnapshot(snapshot, { example = false } = {}) {
       group.append(list);
     } else {
       const empty = doc.createElement('p');
-      empty.textContent = 'Geen in deze momentopname.';
+      empty.textContent = 'Niets in deze momentopname.';
       group.append(empty);
     }
     return group;
@@ -168,6 +176,16 @@ function showSnapshot(snapshot, { example = false } = {}) {
   const time = snapshotView.querySelector('#snapshot-time');
   time.dateTime = snapshot.observedAt;
   time.textContent = new Date(snapshot.observedAt).toLocaleString('nl-NL');
+  const elapsedHours = Math.floor((Date.now() - Date.parse(snapshot.observedAt)) / 3600000);
+  const age = snapshotView.querySelector('#snapshot-age');
+  if (elapsedHours >= 24) {
+    const days = Math.floor(elapsedHours / 24);
+    age.textContent = ' · ' + days + (days === 1 ? ' dag oud' : ' dagen oud');
+  } else if (elapsedHours >= 1) {
+    age.textContent = ' · ' + elapsedHours + ' uur oud';
+  } else {
+    age.textContent = '';
+  }
   snapshotItems.replaceChildren(...items);
   snapshotView.hidden = false;
   for (const element of panel.querySelectorAll('[data-example-content]')) {
@@ -218,6 +236,7 @@ document.querySelector('#snapshot-example').addEventListener('click', () => {
     ],
     "commands": []
   }, { example: true });
+  snapshotSelect.value = '';
   snapshotStatus.textContent = 'Voorbeeldstatus geladen.';
 });
 
@@ -236,6 +255,17 @@ snapshotFile.addEventListener('change', async () => {
       throw new Error('Dit bestand bevat geen leesbare JSON.');
     }
     showSnapshot(snapshot);
+    const repo = typeof snapshot.repo === 'string' ? snapshot.repo.trim() : '';
+    const key = repo ? 'repo:' + repo.toLowerCase() : 'file:' + file.name;
+    if (!loadedSnapshots.has(key)) {
+      const option = snapshotSelect.ownerDocument.createElement('option');
+      option.value = key;
+      option.textContent = repo || file.name;
+      snapshotSelect.append(option);
+    }
+    loadedSnapshots.set(key, snapshot);
+    snapshotSelect.value = key;
+    snapshotChoice.hidden = false;
   } catch (error) {
     const message = error.name === 'NotReadableError'
       ? 'De browser kon dit bestand niet openen.'

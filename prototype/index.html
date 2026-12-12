@@ -45,10 +45,16 @@
         <p><button id="snapshot-example" type="button">Laad voorbeeldstatus</button></p>
         <label for="snapshot-file">CoLaib-statusbestand (JSON)</label>
         <input id="snapshot-file" type="file" accept=".json,application/json" aria-describedby="snapshot-status">
+        <p id="snapshot-project-choice" hidden>
+          <label for="snapshot-select">Geladen project</label>
+          <select id="snapshot-select" aria-describedby="snapshot-status">
+            <option value="" disabled>Kies een geladen project</option>
+          </select>
+        </p>
         <p id="snapshot-status" role="status"></p>
         <div id="snapshot-view" hidden>
           <h3 id="snapshot-project"></h3>
-          <p>Momentopname van <time id="snapshot-time"></time></p>
+          <p>Momentopname van <time id="snapshot-time"></time><span id="snapshot-age"></span></p>
           <div id="snapshot-items"></div>
         </div>
       </section>
