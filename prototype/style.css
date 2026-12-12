@@ -3,7 +3,7 @@
   font: 100%/1.45 system-ui, sans-serif;
   background: #18191c;
   color: #f4f4f5;
-  --action-accent: #d7b77d;
+  --action-accent: #c5ff57;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-size: 0.875rem; }
@@ -54,4 +54,24 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
 
 .snapshot-action {
   padding-inline-start: 8px;
+}
+
+
+.icon-button:not([hidden]) {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 32px;
+  min-block-size: 32px;
+  padding: 5px;
+  vertical-align: middle;
+}
+
+.icon-button svg {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
