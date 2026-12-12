@@ -63,6 +63,37 @@ async function main() {
     })).violations.map(({ id }) => id));
     assert.deepEqual(violations, []);
     assert.deepEqual(errors, []);
+    for (const missing of [false, true]) {
+      const demo = await browser.newPage({ viewport: { width: 320, height: 420 } });
+      await demo.clock.install();
+      const url = new URL(prototypeUrl);
+      if (missing) url.searchParams.set('offline-signaal', 'uitblijft');
+      await demo.goto(url.href);
+      const go = demo.getByRole('button', { name: 'Go', exact: true });
+      assert.equal(await go.isDisabled(), true);
+      const layout = missing ? 'Compacte indeling' : 'Ruime indeling';
+      await demo.getByRole('radio', { name: layout }).focus();
+      await demo.keyboard.press('Space');
+      await go.focus();
+      await demo.keyboard.press('Enter');
+      assert.equal(await demo.locator('#action').isVisible(), false);
+      assert.equal(await demo.locator('#offline-decision').textContent(), 'Keuze bevestigd: ' + layout);
+      const status = demo.locator('#offline-status');
+      await demo.clock.runFor(1200);
+      assert.equal(await status.textContent(), 'Wacht op bevestiging (gesimuleerd)');
+      const signal = demo.locator('#offline-last-signal');
+      if (!missing) {
+        await demo.clock.runFor(1800);
+        assert.equal(await status.textContent(), 'Bezig (gesimuleerd)');
+        const timestamp = await signal.locator('time').getAttribute('datetime');
+        assert.ok(Number.isFinite(Date.parse(timestamp)));
+      }
+      await demo.clock.fastForward(12100);
+      assert.match(await status.textContent(), /^Actuele status onbekend/);
+      assert.equal(await signal.isVisible(), !missing);
+      await demo.close();
+    }
+
     console.log(`Firefox ${browser.version()}: floating window or fallback, keyboard operation, narrow reflow and axe passed.`);
   } finally {
     await browser.close();
