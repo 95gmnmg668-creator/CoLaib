@@ -110,7 +110,7 @@ const executionLabels = new Map([
   ['completed', 'Afgerond'], ['failed', 'Mislukt'], ['cancelled', 'Geannuleerd'],
 ]);
 
-function showSnapshot(snapshot) {
+function showSnapshot(snapshot, { example = false } = {}) {
   if (snapshot?.live !== false || typeof snapshot.observedAt !== 'string'
     || !Number.isFinite(Date.parse(snapshot.observedAt))
     || !snapshotGroups.every(([key, , field]) => Array.isArray(snapshot[key])
@@ -170,6 +170,9 @@ function showSnapshot(snapshot) {
   time.textContent = new Date(snapshot.observedAt).toLocaleString('nl-NL');
   snapshotItems.replaceChildren(...items);
   snapshotView.hidden = false;
+  for (const element of panel.querySelectorAll('[data-example-content]')) {
+    element.hidden = !example;
+  }
   snapshotStatus.textContent = 'Statusbestand geladen.';
 }
 
@@ -214,7 +217,7 @@ document.querySelector('#snapshot-example').addEventListener('click', () => {
       }
     ],
     "commands": []
-  });
+  }, { example: true });
   snapshotStatus.textContent = 'Voorbeeldstatus geladen.';
 });
 
