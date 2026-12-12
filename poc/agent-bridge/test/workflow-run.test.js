@@ -60,7 +60,7 @@ function run(id, { status = 'completed', conclusion = 'success', dispatchId = ID
 }
 
 // Fake GitHub with mutable state: runs appear after a successful dispatch.
-function fakeGitHub({ dispatchStatus = 200, existingRuns = [], artifact = { files: { [SMOKE.resultFile]: `${SMOKE.expected}\n`, [SMOKE.dispatchFile]: `${ID}\n` } }, runState = {} } = {}) {
+function fakeGitHub({ dispatchStatus = 200, dispatchResponse, existingRuns = [], artifact = { files: { [SMOKE.resultFile]: `${SMOKE.expected}\n`, [SMOKE.dispatchFile]: `${ID}\n` } }, runState = {} } = {}) {
   const state = { runs: [...existingRuns], posts: [], downloads: [] };
   const fetchImpl = async (url, init = {}) => {
     const method = init.method ?? 'GET';
@@ -72,6 +72,7 @@ function fakeGitHub({ dispatchStatus = 200, existingRuns = [], artifact = { file
     const path = url.replace('https://api.github.com', '');
     if (method === 'POST' && path === DISPATCH) {
       state.posts.push(JSON.parse(init.body));
+      if (dispatchResponse) return dispatchResponse();
       if (dispatchStatus === 'throw') throw new Error('socket hang up');
       if (dispatchStatus === 200) {
         state.runs.push(run(101, runState));
@@ -143,6 +144,29 @@ test('a claim without a visible run (crash or slow start) is linked, never dispa
   assert.equal(second.state, 'linked');
   assert.equal(second.entry.state, 'unknown');
   assert.equal(state.posts.length, 1);
+});
+
+test('an unreadable success response keeps the claim and links the run when it appears', async () => {
+  const cases = [
+    () => new Response('{', { status: 200 }),
+    () => res(200, {}),
+    () => res(200, { workflow_run_id: -1 }),
+  ];
+  for (const dispatchResponse of cases) {
+    const { github, state } = fakeGitHub({ dispatchResponse });
+    const options = { github, repo: REPO, dispatchId: ID, ledger: tmpLedger(), dryRun: false };
+    const first = await dispatchRun(options);
+    assert.equal(first.state, 'unknown');
+    assert.equal(first.entry.state, 'unknown');
+    assert.match(first.entry.reason, /valid workflow run ID/);
+    const beforeRun = await dispatchRun(options);
+    assert.equal(beforeRun.state, 'linked');
+    assert.equal(beforeRun.entry.state, 'unknown');
+    state.runs.push(run(101, { status: 'queued', conclusion: null }));
+    const found = await dispatchRun(options);
+    assert.equal(found.runs[0].id, 101);
+    assert.equal(state.posts.length, 1);
+  }
 });
 
 test('dispatch errors are classified: 403/404/422 failed with the missing permission, 5xx unknown, 204 accepted without id', async () => {

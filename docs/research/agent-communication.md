@@ -185,6 +185,20 @@ Owner decisions of 11 December 2026: AD-1 … AD-8 approved ([#1](https://github
 
 Then run the scripted exchange from the demo for real and record the evidence.
 
+## From simulated Go to one Codex repository
+
+[PR #29](https://github.com/95gmnmg668-creator/CoLaib/pull/29) verified one fixed smoke workflow in the private sandbox. CoLaib dispatched it once, identified the run and checked the artifact against the dispatch ID. The workflow accepted the ID and ran a fixed synthetic instruction. Launching an arbitrary owner task and proving Codex itself has started still need separate verification.
+
+The proposed first integration keeps GitHub as the audit trail and limits writes to one explicitly enabled repository. Keep the GitHub App credentials in the trusted execution environment. The browser remains read-only until the owner approves a route that authenticates a Go request at GitHub. Verify that the CoLaib App and the agent's identity meet AD-9 before enabling this route. Start with one fixed task, using synthetic data, and confirm any paid usage with the owner in advance.
+
+Use one persistent command ID per owner decision, including after reload or retry. Resolve the configured repository and workflow in the trusted environment. If the dispatch response is ambiguous, keep the claim and look up the run by ID or by its exact dispatch name. Block a second dispatch for the same ID.
+
+- A confirmed GitHub workflow run means **waiting for Codex**. The workflow's running status alone gives no evidence that the Codex step has started.
+- Show **busy** only when a fresh, correlated signal confirms that the Codex step started. Show **unknown** when the current state cannot be verified.
+- Keep the existing completion check for the test: successful run and verified artifact bound to the same command ID.
+
+Before enabling a real Go request, demonstrate in the sandbox that submitting the same decision twice produces one run, an ambiguous response produces no second run, and the UI distinguishes a queued workflow from actual Codex work. The current offline prototype continues to simulate these steps.
+
 ## Sources
 
 - Anthropic, [Trigger a routine through the API](https://platform.claude.com/docs/en/api/claude-code/routines-fire)
