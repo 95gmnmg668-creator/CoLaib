@@ -150,6 +150,47 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await openedSource.getByRole('heading', { name: 'Ontwerpdossier Atlas' }).waitFor();
     assert.equal(openedSource.url(), floatingSource);
     await openedSource.close();
+    await page.getByRole('button', { name: 'Laad voorbeeldstatus' }).click();
+    await page.getByRole('heading', { name: 'voorbeeld/atlas', exact: true }).waitFor();
+    const atlas = page.getByRole('heading', { name: 'Atlas', exact: true });
+    assert.equal(await atlas.isVisible(), true);
+    const statusFile = page.getByLabel('CoLaib-statusbestand (JSON)');
+    const snapshot = {
+      repo: 'voorbeeld/tijdelijke-test',
+      observedAt: '2026-12-01T10:00:00Z',
+      live: false,
+      humanActions: [{ what: 'Fictieve beslissing', source: { url: 'https://github.com/example/demo/issues/1' } }],
+      results: [{ what: 'Fictief resultaat', source: { url: 'http://example.test/unsafe' } }],
+      blockers: [{ what: 'Fictieve blokkade' }],
+      executions: [{ agent: 'Codex', state: 'completed' }],
+    };
+    await statusFile.setInputFiles({
+      name: 'snapshot.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(snapshot)),
+    });
+    const project = page.getByRole('heading', { name: snapshot.repo, exact: true });
+    await project.waitFor();
+    assert.equal(await atlas.isVisible(), false);
+    assert.deepEqual(await page.locator('#snapshot-items li').allTextContents(), [
+      'Fictieve beslissing Bron op GitHub (nieuw tabblad)',
+      'Fictief resultaat',
+      'Fictieve blokkade',
+      'Codex · Afgerond',
+    ]);
+    assert.equal(await page.locator('#snapshot-items a').getAttribute('href'), snapshot.humanActions[0].source.url);
+    assert.equal(await page.locator('#snapshot-time').getAttribute('datetime'), snapshot.observedAt);
+
+    await statusFile.setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('<html>') });
+    await page.getByText('Dit bestand bevat geen leesbare JSON. De vorige momentopname blijft zichtbaar.').waitFor();
+    assert.equal(await project.isVisible(), true);
+    assert.equal(await atlas.isVisible(), false);
+    await page.addScriptTag({ content: axe.source });
+    await audit();
+    await page.getByRole('button', { name: 'Laad voorbeeldstatus' }).click();
+    await atlas.waitFor();
+    assert.equal(await project.isVisible(), false);
+
     assert.deepEqual(errors, []);
     for (const [mode, message] of [
       ['unsupported', /niet ondersteund/],

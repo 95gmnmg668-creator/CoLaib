@@ -94,3 +94,157 @@ floatButton.addEventListener('click', async () => {
     opening = false;
   }
 });
+
+const snapshotFile = document.querySelector('#snapshot-file');
+const snapshotStatus = document.querySelector('#snapshot-status');
+const snapshotView = document.querySelector('#snapshot-view');
+const snapshotItems = document.querySelector('#snapshot-items');
+const snapshotGroups = [
+  ['humanActions', 'Jouw acties', 'what'],
+  ['results', 'Nieuwe resultaten', 'what'],
+  ['blockers', 'Blokkades', 'what'],
+  ['executions', 'Agentstatus', 'agent'],
+];
+const executionLabels = new Map([
+  ['requested', 'Aangevraagd'], ['accepted', 'Ontvangen'], ['running', 'Liep'],
+  ['completed', 'Afgerond'], ['failed', 'Mislukt'], ['cancelled', 'Geannuleerd'],
+]);
+
+function showSnapshot(snapshot, { example = false } = {}) {
+  if (snapshot?.live !== false || typeof snapshot.observedAt !== 'string'
+    || !Number.isFinite(Date.parse(snapshot.observedAt))
+    || !snapshotGroups.every(([key, , field]) => Array.isArray(snapshot[key])
+      && snapshot[key].every(item => typeof item?.[field] === 'string' && item[field].trim()))) {
+    throw new Error('Dit JSON-bestand is geen CoLaib-momentopname.');
+  }
+
+  // Create nodes in the current document so this also works in the floating window.
+  const doc = snapshotView.ownerDocument;
+  const items = snapshotGroups.map(([key, label, field]) => {
+    const group = doc.createElement('div');
+    const heading = doc.createElement('h4');
+    heading.textContent = label;
+    const list = doc.createElement('ul');
+    for (const item of snapshot[key]) {
+      const row = doc.createElement('li');
+      row.textContent = key === 'executions'
+        ? item[field] + ' · ' + (executionLabels.get(item.state) ?? 'Onbekend')
+        : item[field];
+      if (key === 'humanActions') {
+        for (const detail of ['why', 'where', 'next']) {
+          if (typeof item[detail] !== 'string' || !item[detail].trim()) continue;
+          const paragraph = doc.createElement('p');
+          paragraph.textContent = item[detail];
+          row.append(paragraph);
+        }
+      }
+      try {
+        const url = new URL(item.source?.url);
+        if (url.protocol === 'https:' && url.hostname === 'github.com' && !url.username && !url.password) {
+          const source = doc.createElement('a');
+          source.href = url.href;
+          source.textContent = 'Bron op GitHub (nieuw tabblad)';
+          source.target = '_blank';
+          source.rel = 'noopener noreferrer';
+          row.append(doc.createTextNode(' '), source);
+        }
+      } catch {
+        // A snapshot can omit its source links.
+      }
+      list.append(row);
+    }
+    group.append(heading);
+    if (list.childElementCount) {
+      group.append(list);
+    } else {
+      const empty = doc.createElement('p');
+      empty.textContent = 'Geen in deze momentopname.';
+      group.append(empty);
+    }
+    return group;
+  });
+  snapshotView.querySelector('#snapshot-project').textContent =
+    typeof snapshot.repo === 'string' && snapshot.repo.trim() ? snapshot.repo : 'Geïmporteerde projectstatus';
+  const time = snapshotView.querySelector('#snapshot-time');
+  time.dateTime = snapshot.observedAt;
+  time.textContent = new Date(snapshot.observedAt).toLocaleString('nl-NL');
+  snapshotItems.replaceChildren(...items);
+  snapshotView.hidden = false;
+  for (const element of panel.querySelectorAll('[data-example-content]')) {
+    element.hidden = !example;
+  }
+  snapshotStatus.textContent = 'Statusbestand geladen.';
+}
+
+document.querySelector('#snapshot-example').addEventListener('click', () => {
+  showSnapshot({
+    "repo": "voorbeeld/atlas",
+    "observedAt": "2026-12-12T08:07:47.476Z",
+    "live": false,
+    "humanActions": [
+      {
+        "kind": "human_action",
+        "id": "check-design",
+        "state": "open",
+        "what": "Beoordeel het voorbeeldontwerp",
+        "why": "De volgende stap vraagt jouw keuze.",
+        "where": "Project Atlas",
+        "next": "Daarna kan de agent verder."
+      }
+    ],
+    "results": [
+      {
+        "kind": "result",
+        "id": "search-prototype",
+        "state": "new",
+        "what": "De zoekproef is afgerond."
+      }
+    ],
+    "blockers": [
+      {
+        "kind": "blocker",
+        "id": "test-environment",
+        "state": "open",
+        "what": "De fictieve testomgeving is onbereikbaar."
+      }
+    ],
+    "executions": [
+      {
+        "kind": "execution",
+        "id": "review",
+        "agent": "Codex",
+        "state": "completed"
+      }
+    ],
+    "commands": []
+  }, { example: true });
+  snapshotStatus.textContent = 'Voorbeeldstatus geladen.';
+});
+
+snapshotFile.addEventListener('change', async () => {
+  const file = snapshotFile.files[0];
+  if (!file) return;
+  snapshotFile.disabled = true;
+  snapshotStatus.textContent = 'Statusbestand laden…';
+  try {
+    if (file.size > 1024 * 1024) throw new Error('Dit bestand is groter dan 1 MB.');
+    const contents = await file.text();
+    let snapshot;
+    try {
+      snapshot = JSON.parse(contents);
+    } catch {
+      throw new Error('Dit bestand bevat geen leesbare JSON.');
+    }
+    showSnapshot(snapshot);
+  } catch (error) {
+    const message = error.name === 'NotReadableError'
+      ? 'De browser kon dit bestand niet openen.'
+      : error.message;
+    snapshotStatus.textContent = snapshotView.hidden
+      ? message
+      : message + ' De vorige momentopname blijft zichtbaar.';
+  } finally {
+    snapshotFile.value = '';
+    snapshotFile.disabled = false;
+  }
+});

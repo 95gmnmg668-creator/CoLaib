@@ -16,8 +16,8 @@
     <p id="float-status" role="status"></p>
     <div id="cockpit">
       <button id="return" type="button" hidden>Terug naar normaal venster</button>
-      <p class="notice">Prototype · fictieve gegevens</p>
-      <section aria-labelledby="attention">
+      <p class="notice" data-example-content>Voorbeeldprojecten · fictieve gegevens</p>
+      <section aria-labelledby="attention" data-example-content>
         <h2 id="attention">Jouw aandacht</h2>
         <article id="action">
           <h3>Actie · Ontwerp beoordelen</h3>
@@ -39,7 +39,20 @@
           <p>Nova · Volgende stap: oorzaak onderzoeken.</p>
         </article>
       </section>
-      <section aria-labelledby="projects">
+      <section aria-labelledby="snapshot-heading">
+        <h2 id="snapshot-heading">Projectstatus laden</h2>
+        <p>Lees een CoLaib-statusbestand op dit apparaat.</p>
+        <p><button id="snapshot-example" type="button">Laad voorbeeldstatus</button></p>
+        <label for="snapshot-file">CoLaib-statusbestand (JSON)</label>
+        <input id="snapshot-file" type="file" accept=".json,application/json" aria-describedby="snapshot-status">
+        <p id="snapshot-status" role="status"></p>
+        <div id="snapshot-view" hidden>
+          <h3 id="snapshot-project"></h3>
+          <p>Momentopname van <time id="snapshot-time"></time></p>
+          <div id="snapshot-items"></div>
+        </div>
+      </section>
+      <section aria-labelledby="projects" data-example-content>
         <h2 id="projects">Projecten</h2>
         <article>
           <h3>Atlas</h3>
