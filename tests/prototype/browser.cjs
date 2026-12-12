@@ -184,25 +184,34 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     const project = page.getByRole('heading', { name: snapshot.repo, exact: true });
     await project.waitFor();
     assert.equal(await atlas.isVisible(), false);
-    assert.deepEqual(await page.locator('#snapshot-items li').allTextContents(), [
+    assert.deepEqual(await page.locator('.snapshot-items li').allTextContents(), [
       'Fictieve beslissing Bron op GitHub (nieuw tabblad)',
       'Fictief resultaat',
       'Fictieve blokkade',
       'Codex · Afgerond',
     ]);
-    assert.equal(await page.locator('#snapshot-items a').getAttribute('href'), snapshot.humanActions[0].source.url);
-    assert.equal(await page.locator('#snapshot-time').getAttribute('datetime'), snapshot.observedAt);
-    assert.match(await page.locator('#snapshot-age').textContent(), /\d+ dagen oud/);
-    const second = { ...snapshot, repo: 'voorbeeld/tweede-project', results: [{ what: 'Tweede fictief resultaat' }] };
+    assert.equal(await page.locator('.snapshot-items a').getAttribute('href'), snapshot.humanActions[0].source.url);
+    assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), snapshot.observedAt);
+    assert.match(await page.locator('.snapshot-age').textContent(), /\d+ dagen oud/);
+    const second = { ...snapshot, repo: 'voorbeeld/tweede-project', observedAt: '2026-12-02T10:00:00Z', results: [{ what: 'Tweede fictief resultaat' }] };
     await statusFile.setInputFiles({
       name: 'second.json',
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(second)),
     });
     await page.getByText('Tweede fictief resultaat', { exact: true }).waitFor();
+    const cards = page.locator('.snapshot-card');
+    assert.equal(await cards.count(), 2);
+    assert.deepEqual(await cards.locator('summary h4').allTextContents(), [snapshot.repo, second.repo]);
+    assert.deepEqual(await cards.locator('time').evaluateAll(times => times.map(time => time.dateTime)),
+      [snapshot.observedAt, second.observedAt]);
+    await cards.first().locator('summary').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await cards.first().getAttribute('open'), null);
     const loadedProject = page.getByLabel('Geladen project');
     await loadedProject.selectOption({ label: snapshot.repo });
     await project.waitFor();
+    assert.notEqual(await cards.first().getAttribute('open'), null);
     await loadedProject.selectOption({ label: second.repo });
     await page.getByText('Tweede fictief resultaat', { exact: true }).waitFor();
     await loadedProject.selectOption({ label: snapshot.repo });
@@ -217,6 +226,10 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.getByRole('button', { name: 'Laad voorbeeldstatus' }).click();
     await atlas.waitFor();
     assert.equal(await project.isVisible(), false);
+    assert.equal(await cards.count(), 1);
+    await loadedProject.selectOption({ label: second.repo });
+    assert.equal(await cards.count(), 2);
+    await page.getByText('Tweede fictief resultaat', { exact: true }).waitFor();
 
     await page.clock.install({ time: new Date('2026-12-01T10:00:00Z') });
     const publishedUrl = 'https://95gmnmg668-creator.github.io/CoLaib/snapshot.json';
@@ -229,19 +242,21 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     const refresh = page.getByRole('button', { name: 'Ververs CoLaib-status' });
     await refresh.click();
     await page.getByText('Laatste gepubliceerde CoLaib-momentopname geladen.').waitFor();
-    assert.equal(await page.locator('#snapshot-time').getAttribute('datetime'), published.observedAt);
-    assert.doesNotMatch(await page.locator('#snapshot-age').textContent(), /Verouderd/);
+    assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), published.observedAt);
+    assert.doesNotMatch(await page.locator('.snapshot-age').textContent(), /Verouderd/);
     await page.clock.fastForward(31 * 60 * 1000);
     await page.getByText(/31 minuten oud.*Verouderd/).waitFor();
     publication = null;
     await refresh.click();
     await page.getByText('Verversen mislukt. De vorige momentopname blijft zichtbaar.').waitFor();
-    assert.equal(await page.locator('#snapshot-time').getAttribute('datetime'), published.observedAt);
+    assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), published.observedAt);
     assert.equal(await page.getByRole('heading', { name: published.repo, exact: true }).isVisible(), true);
     publication = { ...published, observedAt: '2026-12-01T10:31:00Z' };
     await refresh.click();
     await page.getByText('Laatste gepubliceerde CoLaib-momentopname geladen.').waitFor();
-    assert.doesNotMatch(await page.locator('#snapshot-age').textContent(), /Verouderd/);
+    assert.doesNotMatch(await page.locator('.snapshot-age').textContent(), /Verouderd/);
+    assert.equal(await cards.count(), 1);
+    assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), publication.observedAt);
 
     assert.deepEqual(errors, []);
     for (const [mode, message] of [
