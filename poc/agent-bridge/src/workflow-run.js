@@ -99,7 +99,12 @@ export async function dispatchRun({ github, repo, ref = 'main', dispatchId, ledg
     return { state: 'unknown', entry: ledger.get(dispatchId) };
   }
   if (response.status === 200) {
-    const data = await response.json();
+    const data = await response.json().catch(() => null);
+    if (!Number.isSafeInteger(data?.workflow_run_id) || data.workflow_run_id <= 0) {
+      // GitHub may have started the run even though its response cannot identify it.
+      ledger.update(dispatchId, { state: 'unknown', reason: 'GitHub response did not contain a valid workflow run ID' });
+      return { state: 'unknown', entry: ledger.get(dispatchId) };
+    }
     ledger.update(dispatchId, { state: 'accepted', runId: data.workflow_run_id, runUrl: data.html_url });
     return { state: 'accepted', entry: ledger.get(dispatchId) };
   }
