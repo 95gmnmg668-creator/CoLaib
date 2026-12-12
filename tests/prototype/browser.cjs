@@ -150,6 +150,31 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await openedSource.getByRole('heading', { name: 'Ontwerpdossier Atlas' }).waitFor();
     assert.equal(openedSource.url(), floatingSource);
     await openedSource.close();
+    await page.clock.install();
+    const offline = page.getByText('Offline proef (gesimuleerd)', { exact: true });
+    const offlineStatus = page.locator('#offline-status');
+    const start = page.getByRole('button', { name: 'Start proefopdracht', exact: true });
+    await offline.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await offlineStatus.textContent(), 'Nog niet gestart.');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'offline-start');
+    await page.keyboard.press('Enter');
+    assert.equal(await start.getAttribute('aria-disabled'), 'true');
+    assert.equal(await offlineStatus.textContent(), 'Proefopdracht loopt…');
+    await offline.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await offlineStatus.isVisible(), false);
+    await page.getByRole('heading', { name: 'Nova', exact: true }).scrollIntoViewIfNeeded();
+    await page.clock.fastForward(2500);
+    await offline.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await offlineStatus.isVisible(), true);
+    assert.match(await offlineStatus.textContent(), /afgerond.*Fictief resultaat/);
+    const restart = page.getByRole('button', { name: 'Proefopdracht opnieuw starten', exact: true });
+    assert.equal(await restart.getAttribute('aria-disabled'), null);
+    await page.addScriptTag({ content: axe.source });
+    await audit();
     assert.deepEqual(errors, []);
     for (const [mode, message] of [
       ['unsupported', /niet ondersteund/],
