@@ -49,6 +49,8 @@ async function main() {
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
     await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.name), 'layout');
+    await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'ack');
     await page.keyboard.press('Space');
     assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');

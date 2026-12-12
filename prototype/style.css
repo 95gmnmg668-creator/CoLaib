@@ -34,6 +34,12 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
   main { overflow-wrap: anywhere; }
 }
 
+#offline-choice { margin-block-start: 6px; }
+#offline-choice fieldset { padding: 4px 6px; margin: 0 0 4px; min-inline-size: 0; }
+#offline-choice label { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; }
+#offline-go:not(:disabled) { color: #c77dff; }
+#offline-decision:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
 #snapshot-projects { display: grid; gap: 8px; }
 
 .snapshot-card {

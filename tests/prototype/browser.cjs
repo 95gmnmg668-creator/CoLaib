@@ -104,7 +104,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     assert.equal(await page.locator('#density + #float').count(), 1);
     assert.equal(await page.locator('#ack').getAttribute('aria-disabled'), 'true');
     assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
-    assert.equal(await page.getByRole('heading', { name: 'Actie · Ontwerp beoordelen' }).count(), 1);
+    assert.equal(await page.getByRole('heading', { name: 'Atlas · Kies de indeling' }).count(), 1);
     assert.equal(await page.getByRole("heading", { name: "Blokkade · Testomgeving onbereikbaar" }).count(), 1);
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !!documentPictureInPicture.window);
@@ -137,6 +137,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
     await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.name), 'layout');
+    await page.keyboard.press('Tab');
     const acknowledgeFocus = await page.evaluate(() => {
       const active = document.activeElement;
       const bounds = active.getBoundingClientRect();
@@ -150,6 +152,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.keyboard.press('Space');
     assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'ack');
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.name), 'layout');
     await page.keyboard.press('Shift+Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
     await page.keyboard.press('Shift+Tab');
@@ -277,6 +281,47 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.equal(await fallback.locator('#cockpit').isVisible(), true);
       assert.equal(await fallback.locator('#float').isEnabled(), true);
       await fallback.close();
+    }
+    for (const missing of [false, true]) {
+      const demo = await browser.newPage({ viewport: { width: 320, height: 420 } });
+      await demo.clock.install();
+      const url = new URL(prototypeUrl);
+      if (missing) url.searchParams.set('offline-signaal', 'uitblijft');
+      await demo.goto(url.href);
+      const go = demo.getByRole('button', { name: 'Go', exact: true });
+      assert.equal(await go.isDisabled(), true);
+      assert.equal(await demo.locator('#offline-choice input:checked').count(), 0);
+      await demo.getByRole('radio', { name: 'Compacte indeling' }).focus();
+      await demo.keyboard.press('Space');
+      const selection = missing ? 'Compacte indeling' : 'Ruime indeling';
+      if (!missing) await demo.keyboard.press('ArrowRight');
+      await go.focus();
+      await demo.keyboard.press('Enter');
+      assert.equal(await demo.locator('#action').isVisible(), false);
+      assert.equal(await demo.locator('#offline-decision').textContent(), 'Keuze bevestigd: ' + selection);
+      assert.equal(await demo.locator('#offline-status').textContent(), 'Offline proef (gesimuleerd)');
+      assert.equal(await demo.locator('#offline-last-signal').isVisible(), false);
+      await demo.clock.fastForward(1250);
+      assert.equal(await demo.locator('#offline-status').textContent(), 'Wacht op bevestiging (gesimuleerd)');
+      if (!missing) {
+        await demo.locator('#float').click();
+        await demo.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('#cockpit'));
+        await demo.clock.fastForward(1850);
+        const working = await demo.evaluate(() => {
+          const doc = documentPictureInPicture.window.document;
+          return { status: doc.querySelector('#offline-status').textContent,
+            timestamp: doc.querySelector('#offline-last-signal time').dateTime };
+        });
+        assert.equal(working.status, 'Bezig (gesimuleerd)');
+        assert.ok(Number.isFinite(Date.parse(working.timestamp)));
+        await demo.evaluate(() => documentPictureInPicture.window.close());
+        await demo.locator('#offline-status').waitFor();
+      }
+      await demo.clock.fastForward(12100);
+      assert.match(await demo.locator('#offline-status').textContent(), /^Actuele status onbekend/);
+      assert.equal(await demo.locator('#offline-last-signal').isVisible(), !missing);
+      assert.ok(await demo.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await demo.close();
     }
     console.log('Passed: narrow reflow, text scaling, axe main/PiP, keyboard navigation and activation, PiP focus/style, acknowledgement, return/reopen/native close, API and stylesheet fallback.');
   } finally {

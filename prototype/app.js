@@ -27,6 +27,54 @@ ack.addEventListener('click', () => {
   ack.setAttribute('aria-disabled', 'true');
 });
 
+const offlineChoice = panel.querySelector('#offline-choice');
+const offlineGo = panel.querySelector('#offline-go');
+const offlineDecision = panel.querySelector('#offline-decision');
+const offlineStatus = panel.querySelector('#offline-status');
+const offlineLastSignal = panel.querySelector('#offline-last-signal');
+const offlineSignalTime = offlineLastSignal.querySelector('time');
+const simulateMissingSignal = new URLSearchParams(window.location.search).get('offline-signaal') === 'uitblijft';
+// The fixture uses seconds so that a tester can observe each state in one short pass.
+const offlineSignalTimeout = 12000;
+
+offlineChoice.addEventListener('change', () => {
+  offlineGo.disabled = !offlineChoice.querySelector('input:checked');
+});
+
+function recordSimulatedStart() {
+  const receivedAt = new Date();
+  offlineSignalTime.dateTime = receivedAt.toISOString();
+  offlineSignalTime.textContent = receivedAt.toLocaleTimeString('nl-NL');
+  offlineLastSignal.hidden = false;
+  offlineStatus.textContent = 'Bezig (gesimuleerd)';
+  window.setTimeout(() => {
+    offlineStatus.textContent = 'Actuele status onbekend (gesimuleerd signaal verouderd)';
+  }, offlineSignalTimeout);
+}
+
+offlineChoice.addEventListener('submit', event => {
+  event.preventDefault();
+  const choice = offlineChoice.querySelector('input:checked');
+  if (!choice || !offlineDecision.hidden) return;
+
+  offlineDecision.textContent = 'Keuze bevestigd: ' + choice.value;
+  offlineDecision.hidden = false;
+  offlineStatus.textContent = 'Offline proef (gesimuleerd)';
+  offlineDecision.focus();
+  offlineChoice.closest('article').hidden = true;
+
+  window.setTimeout(() => {
+    offlineStatus.textContent = 'Wacht op bevestiging (gesimuleerd)';
+    if (simulateMissingSignal) {
+      window.setTimeout(() => {
+        offlineStatus.textContent = 'Actuele status onbekend (geen gesimuleerd signaal ontvangen)';
+      }, offlineSignalTimeout);
+    } else {
+      window.setTimeout(recordSimulatedStart, 1800);
+    }
+  }, 1200);
+});
+
 function returnToMainWindow() {
   main.append(panel);
   windowControls.prepend(densityButton);
