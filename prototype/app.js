@@ -100,13 +100,15 @@ floatButton.addEventListener('click', async () => {
 const snapshotFile = document.querySelector('#snapshot-file');
 const snapshotStatus = document.querySelector('#snapshot-status');
 const snapshotView = document.querySelector('#snapshot-view');
-const snapshotItems = document.querySelector('#snapshot-items');
+const snapshotProjects = document.querySelector('#snapshot-projects');
 const snapshotSelect = document.querySelector('#snapshot-select');
 const snapshotChoice = document.querySelector('#snapshot-project-choice');
 const loadedSnapshots = new Map();
 
 snapshotSelect.addEventListener('change', () => {
-  showSnapshot(loadedSnapshots.get(snapshotSelect.value));
+  const selected = loadedSnapshots.get(snapshotSelect.value);
+  if (!selected) return;
+  showLoadedSnapshots(selected);
   snapshotStatus.textContent = 'Momentopname van het gekozen project geladen.';
 });
 const snapshotGroups = [
@@ -120,10 +122,9 @@ const executionLabels = new Map([
   ['completed', 'Afgerond'], ['failed', 'Mislukt'], ['cancelled', 'Geannuleerd'],
 ]);
 
-const snapshotTime = document.querySelector('#snapshot-time');
-const snapshotAge = document.querySelector('#snapshot-age');
-
-function updateSnapshotAge() {
+function updateSnapshotAge(card) {
+  const snapshotTime = card.querySelector('.snapshot-time');
+  const snapshotAge = card.querySelector('.snapshot-age');
   const ageMinutes = Math.floor((Date.now() - Date.parse(snapshotTime.dateTime)) / 60000);
   if (!Number.isFinite(ageMinutes)) return;
   if (ageMinutes < 0) {
@@ -139,9 +140,11 @@ function updateSnapshotAge() {
   snapshotAge.textContent = ' · ' + age + (ageMinutes >= 30 ? ' · Verouderd' : '');
 }
 
-window.setInterval(updateSnapshotAge, 30000);
+window.setInterval(() => {
+  for (const card of snapshotProjects.children) updateSnapshotAge(card);
+}, 30000);
 
-function showSnapshot(snapshot, { example = false } = {}) {
+function createSnapshotCard(snapshot) {
   if (snapshot?.live !== false || typeof snapshot.observedAt !== 'string'
     || !Number.isFinite(Date.parse(snapshot.observedAt))
     || !snapshotGroups.every(([key, , field]) => Array.isArray(snapshot[key])
@@ -153,7 +156,7 @@ function showSnapshot(snapshot, { example = false } = {}) {
   const doc = snapshotView.ownerDocument;
   const items = snapshotGroups.map(([key, label, field]) => {
     const group = doc.createElement('div');
-    const heading = doc.createElement('h4');
+    const heading = doc.createElement('h5');
     heading.textContent = label;
     const list = doc.createElement('ul');
     for (const item of snapshot[key]) {
@@ -195,21 +198,49 @@ function showSnapshot(snapshot, { example = false } = {}) {
     }
     return group;
   });
-  snapshotView.querySelector('#snapshot-project').textContent =
-    typeof snapshot.repo === 'string' && snapshot.repo.trim() ? snapshot.repo : 'Geïmporteerde projectstatus';
-  snapshotTime.dateTime = snapshot.observedAt;
-  snapshotTime.textContent = new Date(snapshot.observedAt).toLocaleString('nl-NL');
-  updateSnapshotAge();
-  snapshotItems.replaceChildren(...items);
+  const card = doc.createElement('details');
+  card.className = 'snapshot-card';
+  const summary = doc.createElement('summary');
+  const name = doc.createElement('h4');
+  name.textContent = typeof snapshot.repo === 'string' && snapshot.repo.trim()
+    ? snapshot.repo : 'Geïmporteerde projectstatus';
+  const timestamp = doc.createElement('span');
+  timestamp.className = 'snapshot-timestamp';
+  const time = doc.createElement('time');
+  time.className = 'snapshot-time';
+  time.dateTime = snapshot.observedAt;
+  time.textContent = new Date(snapshot.observedAt).toLocaleString('nl-NL');
+  const age = doc.createElement('span');
+  age.className = 'snapshot-age';
+  timestamp.append('Momentopname van ', time, age);
+  summary.append(name, timestamp);
+  const content = doc.createElement('div');
+  content.className = 'snapshot-items';
+  content.append(...items);
+  card.append(summary, content);
+  updateSnapshotAge(card);
+  return card;
+}
+
+function showSnapshotView(example) {
   snapshotView.hidden = false;
   for (const element of panel.querySelectorAll('[data-example-content]')) {
     element.hidden = !example;
   }
-  snapshotStatus.textContent = 'Statusbestand geladen.';
+}
+
+function showLoadedSnapshots(selected) {
+  const cards = Array.from(loadedSnapshots.values(), entry => entry.card);
+  if (selected.card.parentElement !== snapshotProjects) {
+    snapshotProjects.replaceChildren(...cards);
+  }
+  for (const card of cards) updateSnapshotAge(card);
+  selected.card.open = true;
+  showSnapshotView(false);
 }
 
 document.querySelector('#snapshot-example').addEventListener('click', () => {
-  showSnapshot({
+  const example = createSnapshotCard({
     "repo": "voorbeeld/atlas",
     "observedAt": "2026-12-12T08:07:47.476Z",
     "live": false,
@@ -249,7 +280,10 @@ document.querySelector('#snapshot-example').addEventListener('click', () => {
       }
     ],
     "commands": []
-  }, { example: true });
+  });
+  example.open = true;
+  snapshotProjects.replaceChildren(example);
+  showSnapshotView(true);
   snapshotSelect.value = '';
   snapshotStatus.textContent = 'Voorbeeldstatus geladen.';
 });
@@ -284,16 +318,26 @@ snapshotFile.addEventListener('change', async () => {
 
 
 function loadProjectSnapshot(snapshot, filename) {
-  showSnapshot(snapshot);
+  const card = createSnapshotCard(snapshot);
   const repo = typeof snapshot.repo === 'string' ? snapshot.repo.trim() : '';
   const key = repo ? 'repo:' + repo.toLowerCase() : 'file:' + filename;
-  if (!loadedSnapshots.has(key)) {
+  const previous = loadedSnapshots.get(key);
+  const showingLoadedCards = Array.from(loadedSnapshots.values())
+    .some(entry => entry.card.parentElement === snapshotProjects);
+  if (!previous) {
     const option = snapshotSelect.ownerDocument.createElement('option');
     option.value = key;
     option.textContent = repo || filename;
     snapshotSelect.append(option);
   }
-  loadedSnapshots.set(key, snapshot);
+  if (showingLoadedCards) {
+    if (previous) previous.card.replaceWith(card);
+    else snapshotProjects.append(card);
+  }
+  const entry = { snapshot, card };
+  loadedSnapshots.set(key, entry);
+  showLoadedSnapshots(entry);
+  snapshotStatus.textContent = 'Statusbestand geladen.';
   snapshotSelect.value = key;
   snapshotChoice.hidden = false;
 }
@@ -312,7 +356,7 @@ snapshotRefresh.addEventListener('click', async () => {
     const snapshot = await response.json();
     if (snapshot?.repo !== '95gmnmg668-creator/CoLaib') throw new Error('Onverwacht project');
     const previous = loadedSnapshots.get('repo:95gmnmg668-creator/colaib');
-    if (previous && Date.parse(snapshot.observedAt) < Date.parse(previous.observedAt)) {
+    if (previous && Date.parse(snapshot.observedAt) < Date.parse(previous.snapshot.observedAt)) {
       throw new Error('Een nieuwere momentopname is al geladen');
     }
     loadProjectSnapshot(snapshot, 'snapshot.json');

@@ -34,6 +34,19 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
   main { overflow-wrap: anywhere; }
 }
 
+#snapshot-projects { display: grid; gap: 8px; }
+
+.snapshot-card {
+  border-radius: 8px;
+  background: #23252a;
+}
+
+.snapshot-card > summary { padding: 8px 10px; }
+.snapshot-card > summary h4 { display: inline; margin: 0; }
+.snapshot-timestamp { display: block; color: #c4c5cc; font-size: .8125rem; }
+.snapshot-items { padding: 0 10px 8px; }
+.snapshot-items h5 { margin: 8px 0 4px; font-size: inherit; }
+
 #snapshot-file {
   max-width: 100%;
 }
