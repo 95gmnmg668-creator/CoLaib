@@ -74,13 +74,21 @@
       <section aria-labelledby="projects" data-example-content>
         <h2 id="projects">Projecten</h2>
         <article>
-          <h3>Atlas</h3>
+          <header>
+            <h3>Atlas</h3>
+            <button type="button" class="icon-button" data-queue-project="atlas" aria-label="Wachtrij van Atlas pauzeren" title="Wachtrij pauzeren"><span aria-hidden="true">Ⅱ</span></button>
+          </header>
+          <p class="notice queue-status" role="status"></p>
           <p id="offline-decision" tabindex="-1" hidden></p>
           <p id="offline-status" role="status">Wacht op ontwerpbesluit</p>
           <p id="offline-last-signal" hidden>Laatste gesimuleerde signaal om <time></time></p>
         </article>
         <article>
-          <h3>Nova</h3>
+          <header>
+            <h3>Nova</h3>
+            <button type="button" class="icon-button" data-queue-project="nova" aria-label="Wachtrij van Nova pauzeren" title="Wachtrij pauzeren"><span aria-hidden="true">Ⅱ</span></button>
+          </header>
+          <p class="notice queue-status" role="status"></p>
           <p>Huidige status onbekend · Laatste signaal om <time datetime="09:00">09:00</time></p>
         </article>
       </section>

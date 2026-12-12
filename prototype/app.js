@@ -37,6 +37,28 @@ const simulateMissingSignal = new URLSearchParams(window.location.search).get('o
 // The fixture uses seconds so that a tester can observe each state in one short pass.
 const offlineSignalTimeout = 12000;
 
+const atlasQueueButton = panel.querySelector('[data-queue-project="atlas"]');
+let offlineDispatchPending = false;
+let offlineDispatchTimer;
+
+for (const button of panel.querySelectorAll('[data-queue-project]')) {
+  const project = button.closest('article');
+  const name = project.querySelector('h3').textContent;
+  const message = project.querySelector('.queue-status');
+  const icon = button.querySelector('span');
+
+  button.addEventListener('click', () => {
+    const paused = button.toggleAttribute('data-paused');
+    const action = paused ? 'hervatten' : 'pauzeren';
+    button.setAttribute('aria-label', 'Wachtrij van ' + name + ' ' + action);
+    button.title = 'Wachtrij ' + action;
+    icon.textContent = paused ? '▶' : 'Ⅱ';
+    message.textContent = paused ? 'Wachtrij gepauzeerd (gesimuleerd)' : 'Wachtrij hervat (gesimuleerd)';
+
+    if (button === atlasQueueButton && offlineDispatchPending) scheduleSimulatedDispatch();
+  });
+}
+
 offlineChoice.addEventListener('change', () => {
   offlineGo.disabled = !offlineChoice.querySelector('input:checked');
 });
@@ -63,7 +85,19 @@ offlineChoice.addEventListener('submit', event => {
   offlineDecision.focus();
   offlineChoice.closest('article').hidden = true;
 
-  window.setTimeout(() => {
+  offlineDispatchPending = true;
+  scheduleSimulatedDispatch();
+});
+
+function scheduleSimulatedDispatch() {
+  window.clearTimeout(offlineDispatchTimer);
+  if (atlasQueueButton.hasAttribute('data-paused')) {
+    offlineStatus.textContent = 'Taak wacht in gepauzeerde wachtrij (gesimuleerd)';
+    return;
+  }
+  offlineStatus.textContent = 'Offline proef (gesimuleerd)';
+  offlineDispatchTimer = window.setTimeout(() => {
+    offlineDispatchPending = false;
     offlineStatus.textContent = 'Wacht op bevestiging (gesimuleerd)';
     if (simulateMissingSignal) {
       window.setTimeout(() => {
@@ -73,7 +107,7 @@ offlineChoice.addEventListener('submit', event => {
       window.setTimeout(recordSimulatedStart, 1800);
     }
   }, 1200);
-});
+}
 
 function returnToMainWindow() {
   main.append(panel);

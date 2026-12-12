@@ -114,3 +114,6 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
 #cockpit.is-compact h2 { margin-block: 9px 4px; }
 #cockpit.is-compact p { margin-block: 2px; }
 #cockpit.is-compact summary { padding-block: 2px; }
+
+[data-queue-project][data-paused] { border-color: var(--action-accent); }
+.queue-status:empty { margin: 0; }
