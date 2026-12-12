@@ -5,7 +5,7 @@ const main = panel.parentElement;
 const floatButton = document.querySelector('#float');
 const returnButton = document.querySelector('#return');
 const ack = document.querySelector('#ack');
-const openLabel = floatButton.textContent;
+const openLabel = floatButton.getAttribute('aria-label');
 const status = document.querySelector('#float-status');
 
 let floating = null;
@@ -24,7 +24,8 @@ function returnToMainWindow() {
   returnButton.autofocus = false;
   floating = null;
   floatButton.disabled = false;
-  floatButton.textContent = openLabel;
+  floatButton.setAttribute('aria-label', openLabel);
+  floatButton.title = openLabel;
   status.textContent = '';
   floatButton.focus();
 }
@@ -79,7 +80,8 @@ floatButton.addEventListener('click', async () => {
     doc.body.append(floatingMain);
     returnButton.hidden = false;
     floatButton.disabled = false;
-    floatButton.textContent = 'Zwevend venster sluiten';
+    floatButton.setAttribute('aria-label', 'Zwevend venster sluiten');
+    floatButton.title = 'Zwevend venster sluiten';
     status.textContent = 'CoLaib staat in het zwevende venster.';
     returnButton.focus();
     opened.requestAnimationFrame(() => {
@@ -160,6 +162,7 @@ function showSnapshot(snapshot, { example = false } = {}) {
         ? item[field] + ' · ' + (executionLabels.get(item.state) ?? 'Onbekend')
         : item[field];
       if (key === 'humanActions') {
+        row.classList.add('snapshot-action');
         for (const detail of ['why', 'where', 'next']) {
           if (typeof item[detail] !== 'string' || !item[detail].trim()) continue;
           const paragraph = doc.createElement('p');

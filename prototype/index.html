@@ -11,11 +11,11 @@
   <main>
     <header>
       <h1>CoLaib</h1>
-      <button id="float" type="button">Zwevend venster</button>
+      <button id="float" class="icon-button" type="button" aria-label="Zwevend venster" title="Zwevend venster"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="11" width="7" height="5" rx="1"/></svg></button>
     </header>
     <p id="float-status" role="status"></p>
     <div id="cockpit">
-      <button id="return" type="button" hidden>Terug naar normaal venster</button>
+      <button id="return" class="icon-button" type="button" aria-label="Terug naar normaal venster" title="Terug naar normaal venster" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg></button>
       <p class="notice" data-example-content>Voorbeeldprojecten · fictieve gegevens</p>
       <section aria-labelledby="attention" data-example-content>
         <h2 id="attention">Jouw aandacht</h2>
@@ -31,7 +31,7 @@
         <article id="result">
           <h3><span id="result-label">Nieuw resultaat</span> · Zoekprototype</h3>
           <p>Nova · Het zoekprototype is beschikbaar.</p>
-          <button id="ack" type="button">Markeer als gezien</button>
+          <button id="ack" class="icon-button" type="button" aria-label="Markeer als gezien" title="Markeer als gezien"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button>
           <p id="ack-status" role="status"></p>
         </article>
         <article id="blocker">
@@ -42,7 +42,7 @@
       <section aria-labelledby="snapshot-heading">
         <h2 id="snapshot-heading">Projectstatus laden</h2>
         <p>Lees een CoLaib-statusbestand op dit apparaat.</p>
-        <p><button id="snapshot-refresh" type="button">Ververs CoLaib-status</button></p>
+        <p><button id="snapshot-refresh" class="icon-button" type="button" aria-label="Ververs CoLaib-status" title="Ververs CoLaib-status"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 8a7 7 0 0 1 11-2l3 3M4 15l3 3a7 7 0 0 0 11-2"/></svg></button></p>
         <p><button id="snapshot-example" type="button">Laad voorbeeldstatus</button></p>
         <label for="snapshot-file">CoLaib-statusbestand (JSON)</label>
         <input id="snapshot-file" type="file" accept=".json,application/json" aria-describedby="snapshot-status">

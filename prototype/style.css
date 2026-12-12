@@ -3,6 +3,7 @@
   font: 100%/1.45 system-ui, sans-serif;
   background: #18191c;
   color: #f4f4f5;
+  --action-accent: #c5ff57;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-size: 0.875rem; }
@@ -24,8 +25,8 @@ button {
   padding: 6px 9px;
   min-height: 32px;
 }
-a:link, a:visited { color: #a9d7ff; }
-button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid #a9d7ff; outline-offset: 3px; }
+a:link, a:visited { color: inherit; text-decoration: underline; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 summary { padding: 4px 0; }
 button:disabled, button[aria-disabled="true"] { cursor: default; }
 @media (max-width: 380px) {
@@ -43,4 +44,34 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
 
 #snapshot-select {
   max-width: 100%;
+}
+
+
+#action,
+.snapshot-action {
+  border-inline-start: 3px solid var(--action-accent);
+}
+
+.snapshot-action {
+  padding-inline-start: 8px;
+}
+
+
+.icon-button:not([hidden]) {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 32px;
+  min-block-size: 32px;
+  padding: 5px;
+  vertical-align: middle;
+}
+
+.icon-button svg {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
