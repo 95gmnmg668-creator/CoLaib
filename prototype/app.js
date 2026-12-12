@@ -160,6 +160,7 @@ function showSnapshot(snapshot, { example = false } = {}) {
         ? item[field] + ' · ' + (executionLabels.get(item.state) ?? 'Onbekend')
         : item[field];
       if (key === 'humanActions') {
+        row.classList.add('snapshot-action');
         for (const detail of ['why', 'where', 'next']) {
           if (typeof item[detail] !== 'string' || !item[detail].trim()) continue;
           const paragraph = doc.createElement('p');
