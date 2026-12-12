@@ -94,3 +94,18 @@ floatButton.addEventListener('click', async () => {
     opening = false;
   }
 });
+
+const offlineStart = document.querySelector('#offline-start');
+const offlineStatus = document.querySelector('#offline-status');
+
+offlineStart.addEventListener('click', () => {
+  if (offlineStart.getAttribute('aria-disabled') === 'true') return;
+  offlineStart.setAttribute('aria-disabled', 'true');
+  offlineStatus.textContent = 'Proefopdracht loopt…';
+
+  window.setTimeout(() => {
+    offlineStatus.textContent = 'Proefopdracht afgerond. Fictief resultaat: ontwerpnotitie gecontroleerd.';
+    offlineStart.textContent = 'Proefopdracht opnieuw starten';
+    offlineStart.removeAttribute('aria-disabled');
+  }, 2000);
+});
