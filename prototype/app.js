@@ -33,7 +33,7 @@ const offlineDecision = panel.querySelector('#offline-decision');
 const offlineStatus = panel.querySelector('#offline-status');
 const offlineLastSignal = panel.querySelector('#offline-last-signal');
 const offlineSignalTime = offlineLastSignal.querySelector('time');
-const simulateMissingSignal = new URLSearchParams(window.location.search).get('offline-signaal') === 'uitblijft';
+const offlineScenario = new URLSearchParams(window.location.search).get('offline-signaal');
 // The fixture uses seconds so that a tester can observe each state in one short pass.
 const offlineSignalTimeout = 12000;
 
@@ -52,6 +52,25 @@ function recordSimulatedStart() {
   }, offlineSignalTimeout);
 }
 
+function showSimulatedAgentSignal() {
+  if (offlineScenario !== 'limiet' && offlineScenario !== 'limiet-met-hersteltijd') {
+    recordSimulatedStart();
+    return;
+  }
+
+  const notice = panel.querySelector('#offline-limit');
+  if (offlineScenario === 'limiet-met-hersteltijd') {
+    const recovery = notice.querySelector('#offline-recovery');
+    const time = recovery.querySelector('time');
+    const recoveryAt = new Date(Date.now() + 15 * 60 * 1000);
+    time.dateTime = recoveryAt.toISOString();
+    time.textContent = recoveryAt.toLocaleTimeString('nl-NL');
+    recovery.hidden = false;
+  }
+  notice.hidden = false;
+  offlineStatus.textContent = 'Uitwerken van het zoekscherm wacht op Codex · Gebruikslimiet bereikt (gesimuleerd)';
+}
+
 offlineChoice.addEventListener('submit', event => {
   event.preventDefault();
   const choice = offlineChoice.querySelector('input:checked');
@@ -65,12 +84,12 @@ offlineChoice.addEventListener('submit', event => {
 
   window.setTimeout(() => {
     offlineStatus.textContent = 'Wacht op bevestiging (gesimuleerd)';
-    if (simulateMissingSignal) {
+    if (offlineScenario === 'uitblijft') {
       window.setTimeout(() => {
         offlineStatus.textContent = 'Actuele status onbekend (geen gesimuleerd signaal ontvangen)';
       }, offlineSignalTimeout);
     } else {
-      window.setTimeout(recordSimulatedStart, 1800);
+      window.setTimeout(showSimulatedAgentSignal, 1800);
     }
   }, 1200);
 });

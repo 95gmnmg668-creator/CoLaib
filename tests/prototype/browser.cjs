@@ -282,6 +282,41 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.equal(await fallback.locator('#float').isEnabled(), true);
       await fallback.close();
     }
+    for (const withRecovery of [false, true]) {
+      const demo = await browser.newPage({ viewport: { width: 320, height: 420 } });
+      await demo.clock.install();
+      const url = new URL(prototypeUrl);
+      url.searchParams.set('offline-signaal', withRecovery ? 'limiet-met-hersteltijd' : 'limiet');
+      await demo.goto(url.href);
+      const limit = demo.locator('#offline-limit');
+      assert.equal(await limit.isVisible(), false);
+      await demo.getByRole('radio', { name: 'Compacte indeling' }).check();
+      await demo.getByRole('button', { name: 'Go', exact: true }).click();
+      await demo.clock.runFor(1200);
+      assert.equal(await demo.locator('#offline-status').textContent(), 'Wacht op bevestiging (gesimuleerd)');
+      assert.equal(await limit.isVisible(), false);
+      await demo.clock.runFor(1800);
+      assert.equal(await limit.isVisible(), true);
+      assert.equal(await limit.getByRole('button').count(), 0);
+      assert.match(await demo.locator('#offline-status').textContent(), /Uitwerken van het zoekscherm wacht.*Gebruikslimiet bereikt/);
+      assert.equal(await demo.locator('#offline-last-signal').isVisible(), false);
+      const recovery = demo.locator('#offline-recovery');
+      assert.equal(await recovery.isVisible(), withRecovery);
+      if (withRecovery) {
+        const timestamp = await recovery.locator('time').getAttribute('datetime');
+        assert.ok(Number.isFinite(Date.parse(timestamp)));
+        await demo.clock.fastForward(16 * 60 * 1000);
+        assert.equal(await limit.isVisible(), true);
+      } else {
+        assert.equal(await recovery.locator('time').getAttribute('datetime'), null);
+      }
+      await demo.addScriptTag({ content: axe.source });
+      const violations = await demo.evaluate(async () => (await axe.run({
+        runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+      })).violations.map(({ id }) => id));
+      assert.deepEqual(violations, []);
+      await demo.close();
+    }
     for (const missing of [false, true]) {
       const demo = await browser.newPage({ viewport: { width: 320, height: 420 } });
       await demo.clock.install();
@@ -319,6 +354,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       }
       await demo.clock.fastForward(12100);
       assert.match(await demo.locator('#offline-status').textContent(), /^Actuele status onbekend/);
+      assert.equal(await demo.locator('#offline-limit').isVisible(), false);
       assert.equal(await demo.locator('#offline-last-signal').isVisible(), !missing);
       assert.ok(await demo.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await demo.close();
