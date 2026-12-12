@@ -44,7 +44,7 @@ export function commandStatus(command, records, { now = new Date(), ackTimeoutMs
 // Freshness of any agent-written status: CoLaib never presents an old observation as current.
 export function freshness(updatedAt, { now = new Date(), staleAfterMs = 30 * 60 * 1000, offlineAfterMs = 6 * 60 * 60 * 1000 } = {}) {
   const age = now.getTime() - Date.parse(updatedAt);
-  if (Number.isNaN(age)) return { state: 'unknown' };
+  if (!Number.isFinite(age) || age < 0) return { state: 'unknown' };
   if (age > offlineAfterMs) return { state: 'offline', ageMs: age };
   if (age > staleAfterMs) return { state: 'stale', ageMs: age };
   return { state: 'fresh', ageMs: age };
