@@ -14,6 +14,8 @@ async function main() {
     const canRequestWindow = await page.evaluate(() =>
       typeof window.documentPictureInPicture?.requestWindow === 'function');
     await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'density');
+    await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('#float-status').textContent !== '');

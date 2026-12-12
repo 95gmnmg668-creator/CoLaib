@@ -48,10 +48,19 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await checkTextScaling();
     assert.equal(await page.locator('#result-label').textContent(), 'Nieuw resultaat');
     await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'density');
+    await page.keyboard.press('Space');
+    assert.equal(await page.locator('#density').getAttribute('aria-pressed'), 'true');
+    await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => documentPictureInPicture.window?.document.activeElement?.id === 'return');
     await page.waitForFunction(() => documentPictureInPicture.window?.document.styleSheets.length === 1);
+    assert.equal(await page.evaluate(() => {
+      const doc = documentPictureInPicture.window.document;
+      return doc.querySelector('#cockpit').classList.contains('is-compact') &&
+        doc.querySelector('#density').nextElementSibling.id === 'return';
+    }), true);
     assert.equal(await page.locator('#float-status').textContent(), 'CoLaib staat in het zwevende venster.');
     await audit(true);
     const floatingSource = await page.evaluate(() =>
@@ -91,6 +100,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     });
     await page.evaluate(() => documentPictureInPicture.window.document.querySelector('#return').click());
     await page.waitForFunction(() => document.activeElement.id === 'float' && !!document.querySelector('#cockpit'));
+    assert.equal(await page.locator('#density').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#density + #float').count(), 1);
     assert.equal(await page.locator('#ack').getAttribute('aria-disabled'), 'true');
     assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
     assert.equal(await page.getByRole('heading', { name: 'Actie · Ontwerp beoordelen' }).count(), 1);
@@ -116,6 +127,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.reload();
     assert.equal(await page.locator('#result-label').textContent(), 'Nieuw resultaat');
     assert.equal(await page.locator('#ack').isEnabled(), true);
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
     await page.keyboard.press('Tab');
