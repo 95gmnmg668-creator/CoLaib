@@ -4,12 +4,21 @@ const panel = document.querySelector('#cockpit');
 const main = panel.parentElement;
 const floatButton = document.querySelector('#float');
 const returnButton = document.querySelector('#return');
+const densityButton = document.querySelector('#density');
+const windowControls = document.querySelector('#window-controls');
+const floatingControls = document.querySelector('#floating-controls');
 const ack = document.querySelector('#ack');
 const openLabel = floatButton.getAttribute('aria-label');
 const status = document.querySelector('#float-status');
 
 let floating = null;
 let opening = false;
+
+densityButton.addEventListener('click', () => {
+  const compact = panel.classList.toggle('is-compact');
+  densityButton.setAttribute('aria-pressed', String(compact));
+  densityButton.title = compact ? 'Ruimer weergeven' : 'Compacter weergeven';
+});
 
 ack.addEventListener('click', () => {
   if (ack.getAttribute('aria-disabled') === 'true') return;
@@ -20,6 +29,8 @@ ack.addEventListener('click', () => {
 
 function returnToMainWindow() {
   main.append(panel);
+  windowControls.prepend(densityButton);
+  floatingControls.hidden = true;
   returnButton.hidden = true;
   returnButton.autofocus = false;
   floating = null;
@@ -78,6 +89,8 @@ floatButton.addEventListener('click', async () => {
     returnButton.autofocus = true;
     floatingMain.append(panel);
     doc.body.append(floatingMain);
+    floatingControls.prepend(densityButton);
+    floatingControls.hidden = false;
     returnButton.hidden = false;
     floatButton.disabled = false;
     floatButton.setAttribute('aria-label', 'Zwevend venster sluiten');

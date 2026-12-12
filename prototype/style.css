@@ -75,3 +75,22 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+.window-controls:not([hidden]) {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+#density[aria-pressed="true"] {
+  border-color: var(--action-accent);
+}
+
+#cockpit.is-compact article {
+  padding-block: 5px;
+  margin-bottom: 4px;
+}
+
+#cockpit.is-compact h2 { margin-block: 9px 4px; }
+#cockpit.is-compact p { margin-block: 2px; }
+#cockpit.is-compact summary { padding-block: 2px; }
