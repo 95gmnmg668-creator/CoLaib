@@ -278,6 +278,10 @@ function createSnapshotCard(snapshot) {
       row.textContent = key === 'executions'
         ? item[field] + ' · ' + (executionLabels.get(item.state) ?? 'Onbekend')
         : item[field];
+      if (key === 'executions' && item.state === 'completed'
+        && item.verified === true && item.boundToDispatch === true) {
+        row.append(' · Geverifieerd');
+      }
       if (key === 'humanActions') {
         row.classList.add('snapshot-action');
         for (const detail of ['why', 'where', 'next']) {

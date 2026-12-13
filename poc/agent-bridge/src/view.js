@@ -23,3 +23,15 @@ export function snapshotFromRecords(records, { now = new Date(), ackTimeoutMs, a
     commands: by('command').map((c) => commandStatus(c, records, { now, ackTimeoutMs, ackAuthors })),
   };
 }
+
+// Keep private run evidence in a local import file, separate from the public status publisher.
+export function snapshotFromCodexRun(repo, execution) {
+  const { runUrl, observedAt } = execution;
+  const record = {
+    ...execution,
+    agent: 'Codex',
+    at: observedAt,
+    ...(runUrl ? { source: { url: runUrl } } : {}),
+  };
+  return { repo, ...snapshotFromRecords([record], { now: new Date(observedAt) }) };
+}

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { GitHub } from '../src/github.js';
 import { Ledger } from '../src/ledger.js';
+import { snapshotFromCodexRun } from '../src/view.js';
 import { readZip } from '../src/zip.js';
 import { dispatchRun, readRunResult, runName, SMOKE } from '../src/workflow-run.js';
 
@@ -307,4 +308,21 @@ test('review fix: ZIP limits are archive-wide (total size and entry count)', () 
   assert.throws(() => readZip(makeZip(many)), /size budget/);
   const lots = Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`f${i}.txt`, 'x']));
   assert.throws(() => readZip(makeZip(lots)), /entries/);
+});
+
+test('a verified run exports a read-only project snapshot with its evidence link', async () => {
+  const { github } = fakeGitHub({ existingRuns: [run(101)] });
+  const result = await readRunResult({ github, repo: REPO, dispatchId: ID, runId: 101 });
+  const exported = snapshotFromCodexRun(REPO, result);
+  assert.equal(exported.repo, REPO);
+  assert.equal(exported.live, false);
+  assert.equal(exported.observedAt, result.observedAt);
+  assert.deepEqual(exported.humanActions, []);
+  assert.equal(exported.executions.length, 1);
+  const [execution] = exported.executions;
+  assert.equal(execution.agent, 'Codex');
+  assert.equal(execution.state, 'completed');
+  assert.equal(execution.verified, true);
+  assert.equal(execution.boundToDispatch, true);
+  assert.equal(execution.source.url, result.runUrl);
 });

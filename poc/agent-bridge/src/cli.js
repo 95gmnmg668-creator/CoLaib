@@ -9,7 +9,7 @@
 //   node src/cli.js status  --repo owner/name --issue N --ack-author claude=<login>   (command + attention status of a test channel)
 //
 //   node src/cli.js codex-run --repo owner/sandbox --id <command-id> [--ref main] [--live --allow-write owner/sandbox --wait 900]
-//   node src/cli.js codex-result --repo owner/sandbox --id <command-id> [--run-id N]
+//   node src/cli.js codex-result --repo owner/sandbox --id <command-id> [--run-id N] [--snapshot]
 //
 // Secrets come only from the environment: GITHUB_TOKEN, COLAIB_ROUTINE_TOKEN.
 
@@ -20,7 +20,7 @@ import { snapshot } from './snapshot.js';
 import { dispatchClaude, dispatchCodex } from './dispatch.js';
 import { GitHubChannel } from './github-channel.js';
 import { issueCommand } from './commands.js';
-import { snapshotFromRecords } from './view.js';
+import { snapshotFromCodexRun, snapshotFromRecords } from './view.js';
 import { parseAckAuthors } from './options.js';
 import { dispatchRun, readRunResult, FINAL_STATES } from './workflow-run.js';
 
@@ -44,6 +44,7 @@ const { positionals, values } = parseArgs({
     timezone: { type: 'string' },
     ref: { type: 'string', default: 'main' },
     'run-id': { type: 'string' },
+    snapshot: { type: 'boolean', default: false },
     wait: { type: 'string' },
     head: { type: 'string' },
     note: { type: 'string' },
@@ -126,7 +127,7 @@ try {
     const runId = values['run-id'] ?? ledger.get(values.id)?.runId ?? undefined;
     const result = await readRunResult({ github, repo: values.repo, dispatchId: values.id, runId });
     ledger.recordResult(values.id, result);
-    print(result);
+    print(values.snapshot ? snapshotFromCodexRun(values.repo, result) : result);
   } else {
     process.stderr.write('usage: cli.js snapshot|claude|codex|codex-run|codex-result|command|status [options] (see header of src/cli.js)\n');
     process.exitCode = 2;

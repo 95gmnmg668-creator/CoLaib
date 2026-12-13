@@ -178,7 +178,9 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       humanActions: [{ what: 'Fictieve beslissing', source: { url: 'https://github.com/example/demo/issues/1' } }],
       results: [{ what: 'Fictief resultaat', source: { url: 'http://example.test/unsafe' } }],
       blockers: [{ what: 'Fictieve blokkade' }],
-      executions: [{ agent: 'Codex', state: 'completed' }],
+      executions: [{ agent: 'Codex', state: 'completed', verified: true, boundToDispatch: true,
+        source: { url: 'https://github.com/example/demo/actions/runs/101' } },
+      { agent: 'Codex', state: 'completed', verified: true, boundToDispatch: false }],
     };
     await statusFile.setInputFiles({
       name: 'snapshot.json',
@@ -192,9 +194,10 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       'Fictieve beslissing Bron op GitHub (nieuw tabblad)',
       'Fictief resultaat',
       'Fictieve blokkade',
+      'Codex · Afgerond · Geverifieerd Bron op GitHub (nieuw tabblad)',
       'Codex · Afgerond',
     ]);
-    assert.equal(await page.locator('.snapshot-items a').getAttribute('href'), snapshot.humanActions[0].source.url);
+    assert.equal(await page.locator('.snapshot-items a').first().getAttribute('href'), snapshot.humanActions[0].source.url);
     assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), snapshot.observedAt);
     assert.match(await page.locator('.snapshot-age').textContent(), /\d+ dagen oud/);
     const second = { ...snapshot, repo: 'voorbeeld/tweede-project', observedAt: '2026-12-02T10:00:00Z', results: [{ what: 'Tweede fictief resultaat' }] };
