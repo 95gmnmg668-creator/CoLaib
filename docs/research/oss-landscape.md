@@ -1,5 +1,7 @@
 # Research: existing open-source solutions (reuse, extend or build)
 
+> Historical research note: the license comparisons below reflect CoLaib's MIT license at the time of this research. For the current license, see [LICENSE](../../LICENSE). Third-party compatibility must be assessed against the current license before reuse.
+
 Issue: #1 · Date: 3 December 2026 · Status: **recommendation for independent review by Codex, then owner decision**
 
 Principle from the owner: don't build what already exists in good shape. CoLaib facilitates an existing
