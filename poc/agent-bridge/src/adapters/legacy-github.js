@@ -12,6 +12,8 @@
 
 const CODEX_CONNECTOR_LOGIN = 'chatgpt-codex-connector[bot]';
 const CODEX_STATE_RE = /<!--\s*codex-review-state:v1\s+(\{[\s\S]*?\})\s*-->/;
+// The connector posts this as a separate comment, next to a summary that only says "failed".
+const CODEX_LIMIT_RE = /\breached your Codex usage limits?\b/i;
 const CODEX_REQUEST_RE = /(^|\s)@codex review\b/i;
 
 export const DEFAULT_LABELS = Object.freeze({
@@ -45,6 +47,8 @@ export function codexReviewExecution(pr, comments) {
   const sorted = [...comments].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   const lastRequest = sorted.filter((c) => CODEX_REQUEST_RE.test(c.body ?? '')).at(-1);
   let lastState = null;
+  const lastLimit = sorted.filter((c) => c.user?.login?.toLowerCase() === CODEX_CONNECTOR_LOGIN
+    && CODEX_LIMIT_RE.test(c.body ?? '')).at(-1);
   for (const comment of sorted) {
     if (comment.user?.login?.toLowerCase() !== CODEX_CONNECTOR_LOGIN) continue;
     const match = CODEX_STATE_RE.exec(comment.body ?? '');
@@ -71,6 +75,8 @@ export function codexReviewExecution(pr, comments) {
   } else if (lastState && lastState.state.status === 'running' && reviewedSha === headSha && stateAt >= requestedAt) {
     // The connector edits its summary comment in place and reports "running" while it works.
     state = 'running';
+  } else if (lastState && lastState.state.status === 'failed' && reviewedSha === headSha && stateAt >= requestedAt) {
+    state = 'failed';
   } else if (lastRequest && (!lastState || stateAt < requestedAt)) {
     // A request exists without a later receipt. The connector's 👀 reaction is transient, so the
     // only durable evidence is the request itself: it is "requested", not "running".
@@ -79,7 +85,15 @@ export function codexReviewExecution(pr, comments) {
     state = 'unknown';
     note = 'last Codex review is for an older head; current head not reviewed';
   }
-  const evidence = state === 'requested' ? lastRequest : (lastState?.comment ?? lastRequest);
+  let evidence = state === 'requested' ? lastRequest : (lastState?.comment ?? lastRequest);
+  // The limit message names no commit, so it only explains a failure or an unanswered request.
+  const limitReached = Boolean(lastLimit) && Date.parse(lastLimit.created_at) >= requestedAt
+    && (state === 'failed' || state === 'requested');
+  if (limitReached) {
+    state = 'failed';
+    note = 'Codex usage limit reached';
+    evidence = lastLimit;
+  }
   const anyFindings = lastState?.state.has_any_findings;
   const unresolvedFindings = lastState?.state.has_unresolved_findings;
   return {
@@ -89,19 +103,22 @@ export function codexReviewExecution(pr, comments) {
     state,
     headSha,
     reviewedSha,
-    findings: lastState
+    // A failed review reports findings flags too, but it did not produce a judgement.
+    findings: lastState && state !== 'failed'
       ? {
         any: typeof anyFindings === 'boolean' ? anyFindings : null,
         unresolved: typeof unresolvedFindings === 'boolean' ? unresolvedFindings : null,
       }
       : undefined,
     note,
+    ...(limitReached ? { reason: 'usage_limit' } : {}),
     derived: true,
     source: source(evidence, { pr: pr.number }),
   };
 }
 
 // A completed review on the current head with no unresolved findings is a new result.
+// A review that did not run is a blocker: nobody has judged the current head.
 export function reviewResult(pr, execution, labels = DEFAULT_LABELS) {
   const names = (pr.labels ?? []).map((l) => l.name);
   if (execution?.state === 'completed' && execution.findings?.unresolved === false) {
@@ -110,6 +127,19 @@ export function reviewResult(pr, execution, labels = DEFAULT_LABELS) {
       id: `review-ok:${pr.number}:${pr.head.sha.slice(0, 12)}`,
       state: 'new',
       what: `Review passed on #${pr.number} (${pr.title})`,
+      derived: true,
+      related: [execution.id],
+      source: execution.source,
+    };
+  }
+  if (execution?.state === 'failed') {
+    return {
+      kind: 'blocker',
+      id: `review-failed:${pr.number}`,
+      state: 'open',
+      what: execution.reason === 'usage_limit'
+        ? `Review of #${pr.number} did not run: Codex usage limit reached`
+        : `Review of #${pr.number} failed; the current head is not reviewed`,
       derived: true,
       related: [execution.id],
       source: execution.source,

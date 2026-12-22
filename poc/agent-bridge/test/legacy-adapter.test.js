@@ -135,3 +135,53 @@ test('the most recently updated connector summary takes precedence over a later-
   assert.equal(execution.source.url, running.html_url);
   assert.equal(reviewResult(pr, execution), null);
 });
+
+const CONNECTOR = 'chatgpt-codex-connector[bot]';
+const LIMIT = 'You have reached your Codex usage limits for code reviews.';
+const failedReview = (sha = SHA_NEW) => codexState(sha, { findings: true, unresolved: true, status: 'failed' });
+
+test('a failed review is a blocker and its findings flags are not a judgement', () => {
+  const pr = pull(7, SHA_NEW);
+  const execution = codexReviewExecution(pr, [
+    comment(1, '@codex review', '2026-12-01T10:00:00Z'),
+    comment(2, failedReview(), '2026-12-01T10:00:07Z', CONNECTOR),
+  ]);
+  assert.equal(execution.state, 'failed');
+  assert.equal(execution.findings, undefined);
+  const blocker = reviewResult(pr, execution);
+  assert.equal(blocker.kind, 'blocker');
+  assert.match(blocker.what, /failed; the current head is not reviewed/);
+});
+
+test('a Codex usage limit is named as the cause, with or without a failed summary', () => {
+  const pr = pull(7, SHA_NEW);
+  const request = comment(1, '@codex review', '2026-12-01T10:00:00Z');
+  const limit = comment(3, LIMIT, '2026-12-01T10:00:09Z', CONNECTOR);
+  for (const comments of [
+    [request, comment(2, failedReview(), '2026-12-01T10:00:07Z', CONNECTOR), limit],
+    [request, limit],
+  ]) {
+    const execution = codexReviewExecution(pr, comments);
+    assert.equal(execution.state, 'failed');
+    assert.equal(execution.source.url, limit.html_url);
+    const blocker = reviewResult(pr, execution);
+    assert.equal(blocker.what, 'Review of #7 did not run: Codex usage limit reached');
+  }
+});
+
+test('an old, foreign or superseded limit message does not create a blocker', () => {
+  const pr = pull(7, SHA_NEW);
+  const request = comment(1, '@codex review', '2026-12-01T10:00:00Z');
+  const limit = comment(2, LIMIT, '2026-12-01T10:00:09Z', CONNECTOR);
+  const retried = codexReviewExecution(pr, [request, limit, comment(3, '@codex review', '2026-12-01T12:00:00Z')]);
+  assert.equal(retried.state, 'requested');
+  assert.equal(reviewResult(pr, retried), null);
+  const foreign = codexReviewExecution(pr, [request, comment(2, LIMIT, '2026-12-01T10:00:09Z', 'example-contributor')]);
+  assert.equal(foreign.state, 'requested');
+  const passed = codexReviewExecution(pr, [request, limit, comment(4, codexState(SHA_NEW), '2026-12-01T12:05:00Z', CONNECTOR)]);
+  assert.equal(passed.state, 'completed');
+  assert.equal(reviewResult(pr, passed).kind, 'result');
+  const olderHead = codexReviewExecution(pr, [request, comment(2, failedReview(SHA_OLD), '2026-12-01T10:00:07Z', CONNECTOR), limit]);
+  assert.equal(olderHead.state, 'unknown');
+  assert.equal(reviewResult(pr, olderHead), null);
+});
