@@ -51,6 +51,8 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
 .snapshot-card > summary { padding: 8px 10px; }
 .snapshot-card > summary h4 { display: inline; margin: 0; }
 .snapshot-timestamp { display: block; color: #c4c5cc; font-size: .8125rem; }
+/* Uses the text colour: the wording carries the meaning. */
+.snapshot-error { display: block; font-size: .8125rem; font-weight: 600; }
 .snapshot-items { padding: 0 10px 8px; }
 .snapshot-items h5 { margin: 8px 0 4px; font-size: inherit; }
 

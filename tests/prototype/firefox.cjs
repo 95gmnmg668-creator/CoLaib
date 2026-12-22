@@ -62,6 +62,24 @@ async function main() {
       runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
     })).violations.map(({ id }) => id));
     assert.deepEqual(violations, []);
+    const snapshot = {
+      repo: '95gmnmg668-creator/CoLaib', observedAt: '2026-12-02T10:00:00Z', live: false,
+      humanActions: [], results: [{ what: 'Nieuwste resultaat' }], blockers: [], executions: [],
+    };
+    const load = data => page.getByLabel('CoLaib-statusbestand (JSON)').setInputFiles({
+      name: 'snapshot.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
+    });
+    await load(snapshot);
+    await page.getByText('Statusbestand geladen.').waitFor();
+    await load({ ...snapshot, observedAt: '2026-12-01T10:00:00Z', results: [{ what: 'Ouder resultaat' }] });
+    await page.getByText(/^Overgeslagen: deze momentopname is ouder/).waitFor();
+    await page.route('https://95gmnmg668-creator.github.io/CoLaib/snapshot.json', route => route.abort('failed'));
+    await page.getByRole('button', { name: 'Ververs CoLaib-status' }).click();
+    await page.locator('.snapshot-card .snapshot-error').waitFor();
+    assert.equal(await page.locator('.snapshot-error').textContent(), 'Verversen mislukt: geen verbinding met de publicatie.');
+    assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), snapshot.observedAt);
+    assert.equal(await page.getByText('Nieuwste resultaat', { exact: true }).isVisible(), true);
+
     assert.deepEqual(errors, []);
     for (const missing of [false, true]) {
       const demo = await browser.newPage({ viewport: { width: 320, height: 420 } });
