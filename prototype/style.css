@@ -342,5 +342,5 @@ h1 { overflow-wrap: anywhere; }
 .answer-error:empty { display: none; }
 .answer-feedback { overflow-wrap: anywhere; }
 .notice-resolved.is-held::after { animation-play-state: paused !important; }
-.is-compact .answer-options { margin-top: 4px; }
+.is-compact .answer-buttons, .is-compact .answer-options { margin-top: 4px; }
 .is-compact .answer-buttons button { margin: 0; min-height: 26px; }
