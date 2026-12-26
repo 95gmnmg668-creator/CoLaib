@@ -454,6 +454,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       } else {
         assert.equal(await recovery.locator('time').getAttribute('datetime'), null);
       }
+      // The long wait also settles the action; judge the page after its fade-out.
+      if (withRecovery) await demo.locator('#action').waitFor({ state: 'hidden' });
       await demo.addScriptTag({ content: axe.source });
       const violations = await demo.evaluate(async () => (await axe.run({
         runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
