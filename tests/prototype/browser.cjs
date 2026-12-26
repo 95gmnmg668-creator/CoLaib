@@ -137,8 +137,15 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     assert.equal(await page.getByRole('heading', { name: 'Bevestig toegang tot de testomgeving' }).count(), 1);
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !!documentPictureInPicture.window);
+    // The overlay also works in the floating window and closes when the dashboard returns.
+    assert.equal(await page.evaluate(() => {
+      const doc = documentPictureInPicture.window.document;
+      doc.querySelector('.preview-toggle').click();
+      return doc.querySelector('#preview-dialog').matches(':modal');
+    }), true);
     await page.locator('#float-return').click();
     await returned();
+    assert.equal(await page.locator('#preview-dialog').getAttribute('open'), null);
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !!documentPictureInPicture.window);
     await page.evaluate(() => documentPictureInPicture.window.close());
@@ -191,12 +198,25 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     const proposal = page.getByRole('img', { name: /^Zoekscherm met vijf diensten/ });
     assert.equal(await proposal.evaluate(image => image.complete && image.naturalWidth > 0), true);
     assert.equal(await focusedText(), 'Groter bekijken');
-    const smallWidth = (await proposal.boundingBox()).width;
+    const overlay = page.getByRole('dialog', { name: 'Geef akkoord op de voorgestelde indeling' });
+    const positions = () => page.evaluate(() => [...document.querySelectorAll('.notice, #atlas')]
+      .map(element => JSON.stringify(element.getBoundingClientRect())));
+    const unmoved = await positions();
     await page.keyboard.press('Enter');
-    assert.equal(await focusedText(), 'Kleiner bekijken');
-    assert.ok((await proposal.boundingBox()).width > smallWidth);
-    await page.keyboard.press('Enter');
-    assert.equal((await proposal.boundingBox()).width, smallWidth);
+    await overlay.waitFor();
+    assert.deepEqual(await positions(), unmoved);
+    assert.equal(await focusedText(), 'Sluiten');
+    assert.equal(await overlay.getByRole('img').evaluate(image => image.complete && image.naturalWidth > 0), true);
+    await page.addScriptTag({ content: axe.source });
+    await audit();
+    await page.keyboard.press('Escape');
+    await overlay.waitFor({ state: 'hidden' });
+    assert.equal(await focusedText(), 'Groter bekijken');
+    await page.locator('#example-attention .preview').click();
+    await overlay.waitFor();
+    await page.mouse.click(2, 2);
+    await overlay.waitFor({ state: 'hidden' });
+    await page.locator('.preview-toggle').focus();
     await page.keyboard.press('Tab');
     assert.equal(await focusedText(), 'Go');
     await page.keyboard.press('Tab');
@@ -601,6 +621,14 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await sendBack.keyboard.press('Space');
     await sendBack.keyboard.press('ArrowDown');
     await chooseGo.click();
+    // Looking at the pictures again holds the countdown.
+    await sendBack.getByRole('button', { name: 'Groter bekijken' }).click();
+    const comparison = sendBack.getByRole('dialog');
+    assert.deepEqual(await comparison.locator('figcaption').allTextContents(), ['Compacte indeling', 'Ruime indeling']);
+    await auditAnswers();
+    await sendBack.clock.runFor(20000);
+    assert.match(await sendBack.locator('#atlas-pending-decision').textContent(), /^Actie nodig/);
+    await comparison.getByRole('button', { name: 'Sluiten' }).click();
     await sendBack.clock.runFor(6200);
     assert.equal(await sendBack.locator('#atlas-pending-decision').textContent(), 'Gekozen · Ruime indeling');
     await sendBack.clock.runFor(3000);

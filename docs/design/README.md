@@ -48,7 +48,7 @@ below the projects.
    - Advice is visible but never chosen in advance. There is no "later" button: an unanswered action stays.
    - The question stays in place after an answer. The used button stays pressed and only the button next to it changes, so nothing moves until the answer is sent. This replaces the changed title in the original design.
    - Every answer can be undone during the countdown and is sent after it. Keyboard focus on "Ongedaan maken" holds the countdown.
-   - A visual proposal shows its picture above Go, so the owner sees it before answering. "Groter bekijken" enlarges it in place. With a choice the pictures stand side by side.
+   - A visual proposal shows its picture above Go, so the owner sees it before answering. "Groter bekijken" opens it in an overlay, so the overview does not move; an open overlay holds the countdown. With a choice the pictures stand side by side, also in the overlay when it is wide enough.
    - A choice that needs long text belongs at the source, not in this window.
    - Real projects do not show pictures yet; they link to the source. Which images may be loaded, and from where, needs a separate security decision.
 3. **Pulse with real data.** A blocker pulses when the snapshot itself confirms that it lasts longer than 30 minutes (`since`). Time that passes after the snapshot does not count.

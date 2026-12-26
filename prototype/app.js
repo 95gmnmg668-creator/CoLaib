@@ -195,14 +195,14 @@ function createButton(label, className) {
   return button;
 }
 
-// Calls onSend when the time is up. Keyboard focus on `undo` holds the countdown.
+// Calls onSend when the time is up. Keyboard focus on `undo` or an open picture holds the countdown.
 function startCountdown(row, undo, onSend) {
   row.classList.add('notice-resolved');
   let remaining = Number(window.getComputedStyle(row).getPropertyValue('--dismiss-delay'));
   let last = Date.now();
   const timer = window.setInterval(() => {
     const now = Date.now();
-    const held = undo.ownerDocument.activeElement === undo;
+    const held = previewDialog.open || undo.ownerDocument.activeElement === undo;
     row.classList.toggle('is-held', held);
     if (!held) remaining -= now - last;
     last = now;
@@ -239,6 +239,22 @@ function createPreview({ src, alt }) {
   return image;
 }
 
+// Pictures open in an overlay, so the overview behind it does not move.
+const previewDialog = dashboard.querySelector('#preview-dialog');
+
+function openPreviews(title, pictures) {
+  previewDialog.querySelector('#preview-title').textContent = title;
+  previewDialog.querySelector('#preview-pictures').replaceChildren(...pictures.map(({ label, preview }) =>
+    createElement('figure', '', ...(label ? [createElement('figcaption', '', label)] : []), createPreview(preview))));
+  previewDialog.showModal();
+}
+
+previewDialog.querySelector('#preview-close').addEventListener('click', () => previewDialog.close());
+// Only the backdrop reports the dialog itself as the clicked element.
+previewDialog.addEventListener('click', event => {
+  if (event.target === previewDialog) previewDialog.close();
+});
+
 // question: { kind, title, next, preview?, options? }. A preview shows what the decision is about. onAnswer receives { decision, option, text } once it is sent.
 function askOwner(question, onAnswer) {
   const id = 'question-' + (questionCount += 1);
@@ -272,24 +288,20 @@ function askOwner(question, onAnswer) {
     options.append(createElement('label', '', input, text));
   }
   options.hidden = !question.options;
-
-  const previewed = question.preview || question.options?.some(option => option.preview);
-  options.classList.toggle('has-previews', Boolean(question.options && previewed));
-  const enlarge = createButton('Groter bekijken', 'preview-toggle');
-  enlarge.setAttribute('aria-expanded', 'false');
-  enlarge.hidden = !previewed;
-  const preview = createElement('div', '', ...(question.preview ? [createPreview(question.preview)] : []));
-  preview.hidden = !question.preview;
-  function togglePreview() {
-    const large = row.classList.toggle('is-enlarged');
-    enlarge.setAttribute('aria-expanded', String(large));
-    enlarge.textContent = large ? 'Kleiner bekijken' : 'Groter bekijken';
-  }
-  enlarge.addEventListener('click', togglePreview);
-  // Clicking the picture is a shortcut; the button does the same for keyboard and screen reader.
-  preview.addEventListener('click', togglePreview);
   // The advice is visible but never chosen in advance.
   go.disabled = Boolean(question.options);
+
+  const pictures = question.preview ? [{ preview: question.preview }]
+    : (question.options ?? []).filter(option => option.preview);
+  options.classList.toggle('has-previews', Boolean(question.options && pictures.length));
+  const enlarge = createButton('Groter bekijken', 'preview-toggle');
+  enlarge.setAttribute('aria-haspopup', 'dialog');
+  enlarge.hidden = !pictures.length;
+  enlarge.addEventListener('click', () => openPreviews(question.title, pictures));
+  const preview = createElement('div', '', ...(question.preview ? [createPreview(question.preview)] : []));
+  preview.hidden = !question.preview;
+  // Clicking the picture is a shortcut; the button does the same for keyboard and screen reader.
+  preview.addEventListener('click', () => enlarge.click());
 
   const field = createElement('textarea');
   field.id = id + '-reason';
@@ -432,6 +444,8 @@ let floating = null;
 let opening = false;
 
 function returnToMainWindow() {
+  // A modal overlay does not survive a move to another window.
+  previewDialog.close();
   home.prepend(dashboard);
   floatHome.hidden = true;
   floating = null;
