@@ -1,76 +1,144 @@
 'use strict';
 
-const panel = document.querySelector('#cockpit');
-const main = panel.parentElement;
-const floatButton = document.querySelector('#float');
-const returnButton = document.querySelector('#return');
-const densityButton = document.querySelector('#density');
-const windowControls = document.querySelector('#window-controls');
-const floatingControls = document.querySelector('#floating-controls');
-const ack = document.querySelector('#ack');
-const openLabel = floatButton.getAttribute('aria-label');
-const status = document.querySelector('#float-status');
+const dashboard = document.querySelector('#cockpit');
+const home = dashboard.parentElement;
+const floatHome = document.querySelector('#float-home');
+const floatButton = dashboard.querySelector('#float');
+const densityButton = dashboard.querySelector('#density');
+const windowStatus = dashboard.querySelector('#float-status');
+const attentionTitle = dashboard.querySelector('#attention-title');
+const attentionEmpty = dashboard.querySelector('#attention-empty');
 
-let floating = null;
-let opening = false;
+/* Overview: filters, attention and projects */
+
+const filters = dashboard.querySelector('.status-filters');
+const filterButtons = [...filters.querySelectorAll('button')];
+const filterFeedback = dashboard.querySelector('#filter-feedback');
+// Projects that wait for the owner, or have nothing open, are always visible.
+const selectedStatuses = new Set(['decision', 'idle']);
+
+function renderFilters() {
+  for (const button of filterButtons) {
+    button.setAttribute('aria-pressed', String(selectedStatuses.has(button.dataset.filter)));
+  }
+  let visible = 0;
+  for (const project of dashboard.querySelectorAll('.project')) {
+    project.hidden = !selectedStatuses.has(project.dataset.status);
+    if (!project.hidden && !project.parentElement.hidden) visible += 1;
+  }
+  filterFeedback.textContent = visible === 1 ? '1 project zichtbaar.' : visible + ' projecten zichtbaar.';
+}
+
+function renderAttentionEmpty() {
+  attentionEmpty.hidden = [...dashboard.querySelectorAll('.notice')]
+    .some(notice => !notice.hidden && !notice.parentElement.hidden);
+}
+
+for (const button of filterButtons) {
+  button.addEventListener('click', () => {
+    const status = button.dataset.filter;
+    if (!selectedStatuses.delete(status)) selectedStatuses.add(status);
+    renderFilters();
+  });
+}
+
+// Handled in script: a fragment link would leave the page inside the floating window.
+dashboard.addEventListener('click', event => {
+  const link = event.target.closest('.project-link');
+  if (!link) return;
+  event.preventDefault();
+  const project = dashboard.querySelector(link.getAttribute('href'));
+  selectedStatuses.add(project.dataset.status);
+  renderFilters();
+  dashboard.querySelector('.project.is-target')?.classList.remove('is-target');
+  project.classList.add('is-target');
+  project.scrollIntoView({ block: 'nearest' });
+  project.querySelector('summary').focus({ preventScroll: true });
+});
+
+// Only a confirmed duration counts. Snapshots do not report when a blocker started, so they never pulse.
+for (const link of dashboard.querySelectorAll('.notice[data-kind="blocker"] .project-link')) {
+  const project = dashboard.querySelector(link.getAttribute('href'));
+  link.closest('.notice').classList.toggle('long-block',
+    project.dataset.status === 'blocked' && Number(project.dataset.confirmedBlockedMinutes) > 30);
+}
+
+const pauseControl = dashboard.querySelector('.pause-pulse input');
+function updatePulseTooltip() {
+  pauseControl.closest('label').title = pauseControl.checked ? 'Puls hervatten' : 'Puls pauzeren';
+}
+pauseControl.addEventListener('change', updatePulseTooltip);
+window.addEventListener('pageshow', updatePulseTooltip);
 
 densityButton.addEventListener('click', () => {
-  const compact = panel.classList.toggle('is-compact');
+  const compact = dashboard.classList.toggle('is-compact');
   densityButton.setAttribute('aria-pressed', String(compact));
-  densityButton.title = compact ? 'Ruimer weergeven' : 'Compacter weergeven';
+  densityButton.title = compact ? 'Ruimer weergeven' : 'Extra compact weergeven';
 });
 
-ack.addEventListener('click', () => {
-  if (ack.getAttribute('aria-disabled') === 'true') return;
-  panel.querySelector('#result-label').textContent = 'Gezien resultaat';
-  panel.querySelector('#ack-status').textContent = 'Gezien; geen goedkeuring gegeven.';
-  ack.setAttribute('aria-disabled', 'true');
-});
+for (const button of dashboard.querySelectorAll('[data-acknowledge]')) {
+  const project = button.closest('.project');
+  button.addEventListener('click', () => {
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    for (const result of project.querySelectorAll('[data-result="new"]')) {
+      result.dataset.result = 'seen';
+      result.querySelector('strong').textContent = 'Gezien';
+    }
+    const signal = project.querySelector('.new-result');
+    if (signal) signal.hidden = true;
+    project.querySelector('[data-acknowledge-status]').textContent = 'Gezien; geen goedkeuring gegeven.';
+    button.setAttribute('aria-disabled', 'true');
+  });
+}
 
-const offlineChoice = panel.querySelector('#offline-choice');
-const offlineGo = panel.querySelector('#offline-go');
-const offlineDecision = panel.querySelector('#offline-decision');
-const offlineStatus = panel.querySelector('#offline-status');
-const offlineLastSignal = panel.querySelector('#offline-last-signal');
+/* Simulated Go. No agent is started; every agent status after Go says so. */
+
+const atlas = dashboard.querySelector('#atlas');
+const atlasSymbol = atlas.querySelector('.symbol');
+const action = dashboard.querySelector('#action');
+const offlineGo = dashboard.querySelector('#offline-go');
+const offlineDecision = dashboard.querySelector('#offline-decision');
+const offlineStatus = dashboard.querySelector('#offline-status');
+const offlineLastSignal = dashboard.querySelector('#offline-last-signal');
 const offlineSignalTime = offlineLastSignal.querySelector('time');
 const offlineScenario = new URLSearchParams(window.location.search).get('offline-signaal');
 // The fixture uses seconds so that a tester can observe each state in one short pass.
 const offlineSignalTimeout = 12000;
 
-const atlasQueueButton = panel.querySelector('[data-queue-project="atlas"]');
+const atlasQueueButton = dashboard.querySelector('[data-queue-project="atlas"]');
 let offlineDispatchPending = false;
 let offlineDispatchTimer;
 
-for (const button of panel.querySelectorAll('[data-queue-project]')) {
-  const project = button.closest('article');
+for (const button of dashboard.querySelectorAll('[data-queue-project]')) {
+  const project = button.closest('.project');
   const name = project.querySelector('h3').textContent;
-  const message = project.querySelector('.queue-status');
-  const icon = button.querySelector('span');
+  const message = project.querySelector('[data-queue-status]');
 
   button.addEventListener('click', () => {
     const paused = button.toggleAttribute('data-paused');
-    const action = paused ? 'hervatten' : 'pauzeren';
-    button.setAttribute('aria-label', 'Wachtrij van ' + name + ' ' + action);
-    button.title = 'Wachtrij ' + action;
-    icon.textContent = paused ? '▶' : 'Ⅱ';
+    button.textContent = paused ? 'Wachtrij hervatten' : 'Wachtrij pauzeren';
+    button.setAttribute('aria-label', button.textContent + ' van ' + name);
     message.textContent = paused ? 'Wachtrij gepauzeerd (gesimuleerd)' : 'Wachtrij hervat (gesimuleerd)';
 
     if (button === atlasQueueButton && offlineDispatchPending) scheduleSimulatedDispatch();
   });
 }
 
-offlineChoice.addEventListener('change', () => {
-  offlineGo.disabled = !offlineChoice.querySelector('input:checked');
-});
+function setAtlasStatus(text, symbol, status = 'running') {
+  offlineStatus.textContent = text;
+  atlasSymbol.textContent = symbol;
+  atlasSymbol.classList.toggle('blocker-symbol', status === 'blocked');
+  atlas.dataset.status = status;
+}
 
 function recordSimulatedStart() {
   const receivedAt = new Date();
   offlineSignalTime.dateTime = receivedAt.toISOString();
   offlineSignalTime.textContent = receivedAt.toLocaleTimeString('nl-NL');
   offlineLastSignal.hidden = false;
-  offlineStatus.textContent = 'Bezig (gesimuleerd)';
+  setAtlasStatus('Codex werkt de indeling uit (gesimuleerd)', '▶');
   window.setTimeout(() => {
-    offlineStatus.textContent = 'Actuele status onbekend (gesimuleerd signaal verouderd)';
+    setAtlasStatus('Actuele status onbekend (gesimuleerd signaal verouderd)', '?');
   }, offlineSignalTimeout);
 }
 
@@ -80,7 +148,7 @@ function showSimulatedAgentSignal() {
     return;
   }
 
-  const notice = panel.querySelector('#offline-limit');
+  const notice = dashboard.querySelector('#offline-limit');
   if (offlineScenario === 'limiet-met-hersteltijd') {
     const recovery = notice.querySelector('#offline-recovery');
     const time = recovery.querySelector('time');
@@ -90,37 +158,25 @@ function showSimulatedAgentSignal() {
     recovery.hidden = false;
   }
   notice.hidden = false;
-  offlineStatus.textContent = 'Uitwerken van het zoekscherm wacht op Codex · Gebruikslimiet bereikt (gesimuleerd)';
+  setAtlasStatus('Uitwerken van het zoekscherm wacht op Codex · Gebruikslimiet bereikt (gesimuleerd)', 'Ⅱ', 'blocked');
+  selectedStatuses.add('blocked');
+  renderFilters();
+  renderAttentionEmpty();
 }
-
-offlineChoice.addEventListener('submit', event => {
-  event.preventDefault();
-  const choice = offlineChoice.querySelector('input:checked');
-  if (!choice || !offlineDecision.hidden) return;
-
-  offlineDecision.textContent = 'Keuze bevestigd: ' + choice.value;
-  offlineDecision.hidden = false;
-  offlineStatus.textContent = 'Offline proef (gesimuleerd)';
-  offlineDecision.focus();
-  offlineChoice.closest('article').hidden = true;
-
-  offlineDispatchPending = true;
-  scheduleSimulatedDispatch();
-});
 
 function scheduleSimulatedDispatch() {
   window.clearTimeout(offlineDispatchTimer);
   if (atlasQueueButton.hasAttribute('data-paused')) {
-    offlineStatus.textContent = 'Taak wacht in gepauzeerde wachtrij (gesimuleerd)';
+    setAtlasStatus('Taak wacht in gepauzeerde wachtrij (gesimuleerd)', '○');
     return;
   }
-  offlineStatus.textContent = 'Offline proef (gesimuleerd)';
+  setAtlasStatus('Offline proef (gesimuleerd)', '○');
   offlineDispatchTimer = window.setTimeout(() => {
     offlineDispatchPending = false;
-    offlineStatus.textContent = 'Wacht op bevestiging (gesimuleerd)';
+    setAtlasStatus('Wacht op bevestiging (gesimuleerd)', '○');
     if (offlineScenario === 'uitblijft') {
       window.setTimeout(() => {
-        offlineStatus.textContent = 'Actuele status onbekend (geen gesimuleerd signaal ontvangen)';
+        setAtlasStatus('Actuele status onbekend (geen gesimuleerd signaal ontvangen)', '?');
       }, offlineSignalTimeout);
     } else {
       window.setTimeout(showSimulatedAgentSignal, 1800);
@@ -128,21 +184,66 @@ function scheduleSimulatedDispatch() {
   }, 1200);
 }
 
+// Shows a countdown, then removes the settled action. The decision stays in the project history.
+function dismissSettledAction() {
+  action.classList.add('notice-resolved');
+  const duration = Number(window.getComputedStyle(action).getPropertyValue('--dismiss-delay'));
+  window.setTimeout(async () => {
+    if (action.contains(action.ownerDocument.activeElement)) attentionTitle.focus({ preventScroll: true });
+    action.style.setProperty('--resolved-height', action.getBoundingClientRect().height + 'px');
+    action.classList.add('notice-dismissing');
+    await Promise.allSettled(action.getAnimations().map(animation => animation.finished));
+    action.hidden = true;
+    renderAttentionEmpty();
+    atlas.classList.add('status-updated');
+  }, duration);
+}
+
+offlineGo.addEventListener('click', () => {
+  if (offlineGo.hidden) return;
+  offlineGo.hidden = true;
+
+  action.classList.remove('needs-owner');
+  action.querySelector('.symbol').textContent = '✓';
+  dashboard.querySelector('#atlas-action-kind').textContent = 'Atlas · Afgehandeld';
+  dashboard.querySelector('#atlas-action-title').textContent = 'Indeling goedgekeurd';
+  dashboard.querySelector('#atlas-next-step').hidden = true;
+  offlineDecision.textContent = atlasQueueButton.hasAttribute('data-paused')
+    ? 'Akkoord gegeven. In deze proef start Codex zodra je de wachtrij hervat.'
+    : 'Akkoord gegeven. In deze proef gaat Codex nu verder.';
+  offlineDecision.focus({ preventScroll: true });
+
+  const decision = dashboard.querySelector('#atlas-pending-decision');
+  decision.querySelector('strong').textContent = 'Akkoord gegeven';
+  decision.lastChild.textContent = ' · De voorgestelde indeling is bevestigd.';
+  atlasSymbol.classList.remove('action-symbol');
+
+  offlineDispatchPending = true;
+  scheduleSimulatedDispatch();
+  selectedStatuses.add('running');
+  renderFilters();
+  dismissSettledAction();
+});
+
+/* Floating window: moves the whole dashboard, so state and focus stay intact. */
+
+let floating = null;
+let opening = false;
+
 function returnToMainWindow() {
-  main.append(panel);
-  windowControls.prepend(densityButton);
-  floatingControls.hidden = true;
-  returnButton.hidden = true;
-  returnButton.autofocus = false;
+  home.prepend(dashboard);
+  floatHome.hidden = true;
   floating = null;
+  dashboard.classList.remove('is-floating');
+  floatButton.autofocus = false;
   floatButton.disabled = false;
-  floatButton.setAttribute('aria-label', openLabel);
-  floatButton.title = openLabel;
-  status.textContent = '';
+  floatButton.setAttribute('aria-label', 'Klein venster');
+  floatButton.title = 'Klein venster';
+  windowStatus.textContent = '';
   floatButton.focus();
 }
 
-returnButton.addEventListener('click', () => floating?.close());
+document.querySelector('#float-return').addEventListener('click', () => floating?.close());
 
 floatButton.addEventListener('click', async () => {
   if (floating) {
@@ -151,7 +252,7 @@ floatButton.addEventListener('click', async () => {
   }
   if (opening) return;
   if (!window.isSecureContext || !window.documentPictureInPicture?.requestWindow) {
-    status.textContent = 'Zwevend venster niet ondersteund. Gebruik het normale venster.';
+    windowStatus.textContent = 'Klein venster wordt niet ondersteund. Het werkt in Chrome op de desktop.';
     return;
   }
 
@@ -159,10 +260,7 @@ floatButton.addEventListener('click', async () => {
   floatButton.disabled = true;
 
   try {
-    floating = await window.documentPictureInPicture.requestWindow({
-      width: 360,
-      height: 420
-    });
+    floating = await window.documentPictureInPicture.requestWindow({ width: 380, height: 480 });
     const opened = floating;
     const doc = opened.document;
     doc.documentElement.lang = document.documentElement.lang;
@@ -171,70 +269,74 @@ floatButton.addEventListener('click', async () => {
     base.href = document.baseURI;
     doc.head.append(base);
 
-    const stylesheet = doc.createElement('link');
-    stylesheet.rel = 'stylesheet';
-    stylesheet.href = document.querySelector('link[rel="stylesheet"]').href;
-    stylesheet.addEventListener('error', () => {
-      if (floating !== opened) return;
-      returnToMainWindow();
-      opened.close();
-      status.textContent = 'De opmaak van het zwevende venster kon niet laden. Gebruik het normale venster.';
-    }, { once: true });
-    doc.head.append(stylesheet);
+    for (const source of document.querySelectorAll('style, link[rel="stylesheet"]')) {
+      const copy = doc.importNode(source, true);
+      if (source.localName === 'link') copy.href = source.href;
+      copy.addEventListener('error', () => {
+        if (floating !== opened) return;
+        returnToMainWindow();
+        opened.close();
+        windowStatus.textContent = 'De opmaak van het kleine venster kon niet laden. Gebruik het normale venster.';
+      }, { once: true });
+      doc.head.append(copy);
+    }
 
     opened.addEventListener('pagehide', () => {
       if (floating === opened) returnToMainWindow();
     }, { once: true });
 
-    const floatingMain = doc.createElement('main');
-    returnButton.autofocus = true;
-    floatingMain.append(panel);
-    doc.body.append(floatingMain);
-    floatingControls.prepend(densityButton);
-    floatingControls.hidden = false;
-    returnButton.hidden = false;
+    windowStatus.textContent = '';
     floatButton.disabled = false;
-    floatButton.setAttribute('aria-label', 'Zwevend venster sluiten');
-    floatButton.title = 'Zwevend venster sluiten';
-    status.textContent = 'CoLaib staat in het zwevende venster.';
-    returnButton.focus();
+    floatButton.autofocus = true;
+    floatButton.setAttribute('aria-label', 'Terug naar normaal venster');
+    floatButton.title = 'Terug naar normaal venster';
+    dashboard.classList.add('is-floating');
+    doc.body.append(dashboard);
+    floatHome.hidden = false;
+    floatButton.focus();
     opened.requestAnimationFrame(() => {
-      if (floating === opened && doc.activeElement === doc.body) returnButton.focus();
+      if (floating === opened && doc.activeElement === doc.body) floatButton.focus();
     });
   } catch {
     const opened = floating;
     returnToMainWindow();
     if (opened && !opened.closed) opened.close();
-    status.textContent = 'Zwevend venster kon niet worden geopend. Gebruik het normale venster.';
+    windowStatus.textContent = 'Het kleine venster kon niet worden geopend. Gebruik het normale venster.';
   } finally {
     opening = false;
   }
 });
 
-const snapshotFile = document.querySelector('#snapshot-file');
-const snapshotStatus = document.querySelector('#snapshot-status');
-const snapshotView = document.querySelector('#snapshot-view');
-const snapshotProjects = document.querySelector('#snapshot-projects');
-const snapshotSelect = document.querySelector('#snapshot-select');
-const snapshotChoice = document.querySelector('#snapshot-project-choice');
+/* Real status: read-only snapshots, shown in the same overview */
+
+const dataSource = dashboard.querySelector('#data-source');
+const snapshotFile = dashboard.querySelector('#snapshot-file');
+const snapshotStatus = dashboard.querySelector('#snapshot-status');
+const snapshotAttention = dashboard.querySelector('#snapshot-attention');
+const snapshotProjects = dashboard.querySelector('#snapshot-projects');
+const snapshotSelect = dashboard.querySelector('#snapshot-select');
+const snapshotChoice = dashboard.querySelector('#snapshot-project-choice');
 const loadedSnapshots = new Map();
+let snapshotCount = 0;
 // Tolerates a slightly slow local clock when checking for impossible snapshot times.
 const snapshotClockTolerance = 5 * 60 * 1000;
 
 snapshotSelect.addEventListener('change', () => {
   const selected = loadedSnapshots.get(snapshotSelect.value);
   if (!selected) return;
+  selected.card.open = true;
   showLoadedSnapshots(selected);
   snapshotStatus.textContent = 'Momentopname van het gekozen project geladen.';
 });
+
 const snapshotGroups = [
-  ['humanActions', 'Jouw acties', 'what'],
-  ['results', 'Nieuwe resultaten', 'what'],
-  ['blockers', 'Blokkades', 'what'],
-  ['executions', 'Agentstatus', 'agent'],
+  ['humanActions', 'Actie nodig', 'what'],
+  ['results', 'Nieuw resultaat', 'what'],
+  ['blockers', 'Geblokkeerd', 'what'],
+  ['executions', 'Onbekend', 'agent'],
 ];
 const executionLabels = new Map([
-  ['requested', 'Aangevraagd'], ['accepted', 'Ontvangen'], ['running', 'Liep'],
+  ['requested', 'Aangevraagd'], ['accepted', 'Ontvangen'], ['running', 'Bezig bij laatste signaal'],
   ['completed', 'Afgerond'], ['failed', 'Mislukt'], ['cancelled', 'Geannuleerd'],
 ]);
 
@@ -260,7 +362,82 @@ window.setInterval(() => {
   for (const card of snapshotProjects.children) updateSnapshotAge(card);
 }, 30000);
 
-function createSnapshotCard(snapshot) {
+// Creates nodes in the current document so this also works in the floating window.
+function createElement(tag, className, ...content) {
+  const element = dashboard.ownerDocument.createElement(tag);
+  if (className) element.className = className;
+  element.append(...content);
+  return element;
+}
+
+function createSymbol(text, className = '') {
+  const symbol = createElement('span', 'symbol ' + className, text);
+  symbol.setAttribute('aria-hidden', 'true');
+  return symbol;
+}
+
+function githubLink(address) {
+  try {
+    const url = new URL(address);
+    if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.username || url.password) return null;
+    const link = createElement('a', '', 'Bron op GitHub (nieuw tabblad)');
+    link.href = url.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  } catch {
+    // A snapshot can omit its links, or use a description instead.
+    return null;
+  }
+}
+
+function readText(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+// The most urgent signal decides the status, as in the attention panel.
+function snapshotState(snapshot) {
+  if (snapshot.humanActions.length) return ['decision', 'Wacht op jouw actie', '!', 'action-symbol'];
+  if (snapshot.blockers.length) return ['blocked', 'Geblokkeerd', 'Ⅱ', 'blocker-symbol'];
+  if (snapshot.executions.some(item => item.state === 'running')) return ['running', 'Bezig bij laatste signaal', '▶'];
+  return ['idle', 'Geen open acties of blokkades', '✓'];
+}
+
+function createEvent(key, label, field, item) {
+  const row = createElement('li');
+  row.append(createElement('strong', '', key === 'executions' ? executionLabels.get(item.state) ?? label : label),
+    ' · ' + item[field]);
+  if (key === 'executions' && item.state === 'completed'
+    && item.verified === true && item.boundToDispatch === true) {
+    row.append(' · Geverifieerd');
+  }
+  if (key === 'humanActions') {
+    const details = githubLink(item.where) ? ['why', 'next'] : ['why', 'where', 'next'];
+    for (const detail of details) {
+      if (readText(item[detail])) row.append(createElement('p', '', item[detail]));
+    }
+  }
+  const source = (key === 'humanActions' && githubLink(item.where)) || githubLink(item.source?.url);
+  if (source) row.append(' ', source);
+  return row;
+}
+
+function createNotice(item, projectId, isAction) {
+  const text = createElement('div', '',
+    createElement('p', 'kind', createElement('span', 'project-name'), ' · ' + (isAction ? 'Actie nodig' : 'Geblokkeerd')),
+    createElement('h3', '', item.what));
+  if (isAction && readText(item.next)) text.append(createElement('p', 'detail next-step', item.next));
+  const arrow = createElement('span', '', '↗');
+  arrow.setAttribute('aria-hidden', 'true');
+  const link = createElement('a', 'project-link', arrow);
+  link.setAttribute('href', '#' + projectId);
+  const notice = createElement('article', 'notice', createSymbol(isAction ? '!' : 'Ⅱ'), text, link);
+  if (isAction) notice.classList.add('needs-owner');
+  else notice.dataset.kind = 'blocker';
+  return notice;
+}
+
+function createSnapshotEntry(snapshot) {
   if (snapshot?.live !== false || typeof snapshot.observedAt !== 'string'
     || !Number.isFinite(Date.parse(snapshot.observedAt))
     || !snapshotGroups.every(([key, , field]) => Array.isArray(snapshot[key])
@@ -268,142 +445,76 @@ function createSnapshotCard(snapshot) {
     throw new Error('Dit JSON-bestand is geen CoLaib-momentopname.');
   }
 
-  // Create nodes in the current document so this also works in the floating window.
-  const doc = snapshotView.ownerDocument;
-  const items = snapshotGroups.map(([key, label, field]) => {
-    const group = doc.createElement('div');
-    const heading = doc.createElement('h5');
-    heading.textContent = label;
-    const list = doc.createElement('ul');
-    for (const item of snapshot[key]) {
-      const row = doc.createElement('li');
-      row.textContent = key === 'executions'
-        ? item[field] + ' · ' + (executionLabels.get(item.state) ?? 'Onbekend')
-        : item[field];
-      if (key === 'executions' && item.state === 'completed'
-        && item.verified === true && item.boundToDispatch === true) {
-        row.append(' · Geverifieerd');
-      }
-      if (key === 'humanActions') {
-        row.classList.add('snapshot-action');
-        for (const detail of ['why', 'where', 'next']) {
-          if (typeof item[detail] !== 'string' || !item[detail].trim()) continue;
-          const paragraph = doc.createElement('p');
-          paragraph.textContent = item[detail];
-          row.append(paragraph);
-        }
-      }
-      try {
-        const url = new URL(item.source?.url);
-        if (url.protocol === 'https:' && url.hostname === 'github.com' && !url.username && !url.password) {
-          const source = doc.createElement('a');
-          source.href = url.href;
-          source.textContent = 'Bron op GitHub (nieuw tabblad)';
-          source.target = '_blank';
-          source.rel = 'noopener noreferrer';
-          row.append(doc.createTextNode(' '), source);
-        }
-      } catch {
-        // A snapshot can omit its source links.
-      }
-      list.append(row);
-    }
-    group.append(heading);
-    if (list.childElementCount) {
-      group.append(list);
-    } else {
-      const empty = doc.createElement('p');
-      empty.textContent = 'Niets in deze momentopname.';
-      group.append(empty);
-    }
-    return group;
-  });
-  const card = doc.createElement('details');
-  card.className = 'snapshot-card';
-  const summary = doc.createElement('summary');
-  const name = doc.createElement('h4');
-  name.textContent = typeof snapshot.repo === 'string' && snapshot.repo.trim()
-    ? snapshot.repo : 'Geïmporteerde projectstatus';
-  const timestamp = doc.createElement('span');
-  timestamp.className = 'snapshot-timestamp';
-  const time = doc.createElement('time');
-  time.className = 'snapshot-time';
+  const [state, stateText, symbol, symbolClass] = snapshotState(snapshot);
+  const status = createElement('span', 'project-status', stateText);
+  if (snapshot.results.length) {
+    const star = createElement('span', '', '✦');
+    star.setAttribute('aria-hidden', 'true');
+    status.append(createElement('span', 'project-signal new-result', star,
+      snapshot.results.length === 1 ? ' Nieuw resultaat' : ' ' + snapshot.results.length + ' nieuwe resultaten'));
+  }
+  const time = createElement('time', 'snapshot-time', new Date(snapshot.observedAt).toLocaleString('nl-NL'));
   time.dateTime = snapshot.observedAt;
-  time.textContent = new Date(snapshot.observedAt).toLocaleString('nl-NL');
-  const age = doc.createElement('span');
-  age.className = 'snapshot-age';
-  timestamp.append('Momentopname van ', time, age);
-  summary.append(name, timestamp);
-  const content = doc.createElement('div');
-  content.className = 'snapshot-items';
-  content.append(...items);
-  card.append(summary, content);
+  status.append(createElement('span', 'project-signal project-age', 'Momentopname van ', time,
+    createElement('span', 'snapshot-age')));
+
+  const events = createElement('ul', 'project-events');
+  for (const [key, label, field] of snapshotGroups) {
+    for (const item of snapshot[key]) events.append(createEvent(key, label, field, item));
+  }
+  if (!events.childElementCount) events.append(createElement('li', '', 'Niets in deze momentopname.'));
+
+  const card = createElement('details', 'project snapshot-card',
+    createElement('summary', '', createSymbol(symbol, symbolClass),
+      createElement('div', '', createElement('h3', 'project-name'), status)),
+    events);
+  card.id = 'snapshot-' + (snapshotCount += 1);
+  card.dataset.status = state;
   updateSnapshotAge(card);
-  return card;
+  return {
+    snapshot,
+    card,
+    actions: snapshot.humanActions.map(item => createNotice(item, card.id, true)),
+    blockers: snapshot.blockers.map(item => createNotice(item, card.id, false)),
+  };
 }
 
-function showSnapshotView(example) {
-  snapshotView.hidden = false;
-  for (const element of panel.querySelectorAll('[data-example-content]')) {
-    element.hidden = !example;
+// Short names keep the overview readable; the owner is added when two projects share a name.
+function nameProjects(entries) {
+  const short = entry => readText(entry.snapshot.repo).split('/').pop();
+  for (const entry of entries) {
+    const shared = entries.some(other => other !== entry
+      && short(other).toLowerCase() === short(entry).toLowerCase());
+    const name = (shared ? readText(entry.snapshot.repo) : short(entry)) || 'Geïmporteerde projectstatus';
+    entry.card.querySelector('.project-name').textContent = name;
+    for (const notice of [...entry.actions, ...entry.blockers]) {
+      notice.querySelector('.project-name').textContent = name;
+      notice.querySelector('.project-link').setAttribute('aria-label', 'Bekijk ' + name);
+    }
   }
+}
+
+function showExample(example) {
+  for (const element of dashboard.querySelectorAll('[data-example-content]')) element.hidden = !example;
+  for (const element of dashboard.querySelectorAll('[data-loaded-content]')) element.hidden = example;
+  dataSource.textContent = example ? 'Fictieve gegevens' : 'Momentopname, niet live';
+  renderFilters();
+  renderAttentionEmpty();
 }
 
 function showLoadedSnapshots(selected) {
-  const cards = Array.from(loadedSnapshots.values(), entry => entry.card);
-  if (selected.card.parentElement !== snapshotProjects) {
-    snapshotProjects.replaceChildren(...cards);
-  }
-  for (const card of cards) updateSnapshotAge(card);
-  selected.card.open = true;
-  showSnapshotView(false);
+  const entries = [...loadedSnapshots.values()];
+  snapshotAttention.replaceChildren(...entries.flatMap(entry => entry.actions),
+    ...entries.flatMap(entry => entry.blockers));
+  nameProjects(entries);
+  for (const entry of entries) updateSnapshotAge(entry.card);
+  // A project that was just loaded or chosen must not stay hidden behind a filter.
+  selectedStatuses.add(selected.card.dataset.status);
+  showExample(false);
 }
 
-document.querySelector('#snapshot-example').addEventListener('click', () => {
-  const example = createSnapshotCard({
-    "repo": "voorbeeld/atlas",
-    "observedAt": "2026-12-12T08:07:47.476Z",
-    "live": false,
-    "humanActions": [
-      {
-        "kind": "human_action",
-        "id": "check-design",
-        "state": "open",
-        "what": "Beoordeel het voorbeeldontwerp",
-        "why": "De volgende stap vraagt jouw keuze.",
-        "where": "Project Atlas",
-        "next": "Daarna kan de agent verder."
-      }
-    ],
-    "results": [
-      {
-        "kind": "result",
-        "id": "search-prototype",
-        "state": "new",
-        "what": "De zoekproef is afgerond."
-      }
-    ],
-    "blockers": [
-      {
-        "kind": "blocker",
-        "id": "test-environment",
-        "state": "open",
-        "what": "De fictieve testomgeving is onbereikbaar."
-      }
-    ],
-    "executions": [
-      {
-        "kind": "execution",
-        "id": "review",
-        "agent": "Codex",
-        "state": "completed"
-      }
-    ],
-    "commands": []
-  });
-  example.open = true;
-  snapshotProjects.replaceChildren(example);
-  showSnapshotView(true);
+dashboard.querySelector('#snapshot-example').addEventListener('click', () => {
+  showExample(true);
   snapshotSelect.value = '';
   snapshotStatus.textContent = 'Voorbeeldstatus geladen.';
 });
@@ -427,7 +538,7 @@ snapshotFile.addEventListener('change', async () => {
     const message = error.name === 'NotReadableError'
       ? 'De browser kon dit bestand niet openen.'
       : error.message;
-    snapshotStatus.textContent = snapshotView.hidden
+    snapshotStatus.textContent = snapshotProjects.hidden
       ? message
       : message + ' De vorige momentopname blijft zichtbaar.';
   } finally {
@@ -435,7 +546,6 @@ snapshotFile.addEventListener('change', async () => {
     snapshotFile.disabled = false;
   }
 });
-
 
 // A snapshot dated in the future is not evidence of a newer status, so it never blocks a replacement.
 function isNewerSnapshot(current, incoming) {
@@ -446,7 +556,7 @@ function isNewerSnapshot(current, incoming) {
 
 // Returns false when a newer snapshot of the same project stays in place.
 function loadProjectSnapshot(snapshot, filename) {
-  const card = createSnapshotCard(snapshot);
+  const entry = createSnapshotEntry(snapshot);
   const repo = typeof snapshot.repo === 'string' ? snapshot.repo.trim() : '';
   const key = repo ? 'repo:' + repo.toLowerCase() : 'file:' + filename;
   const previous = loadedSnapshots.get(key);
@@ -456,19 +566,17 @@ function loadProjectSnapshot(snapshot, filename) {
     snapshotStatus.textContent = 'Overgeslagen: deze momentopname is ouder dan de geladen versie. De nieuwere blijft zichtbaar.';
     return false;
   }
-  const showingLoadedCards = Array.from(loadedSnapshots.values())
-    .some(entry => entry.card.parentElement === snapshotProjects);
   if (!previous) {
     const option = snapshotSelect.ownerDocument.createElement('option');
     option.value = key;
     option.textContent = repo || filename;
     snapshotSelect.append(option);
   }
-  if (showingLoadedCards) {
-    if (previous) previous.card.replaceWith(card);
-    else snapshotProjects.append(card);
+  if (previous) {
+    entry.card.open = previous.card.open;
+    previous.card.replaceWith(entry.card);
   }
-  const entry = { snapshot, card };
+  else snapshotProjects.append(entry.card);
   loadedSnapshots.set(key, entry);
   showLoadedSnapshots(entry);
   snapshotStatus.textContent = 'Statusbestand geladen.';
@@ -482,7 +590,7 @@ function showRefreshError(card, reason) {
   if (!message) {
     message = card.ownerDocument.createElement('span');
     message.className = 'snapshot-error';
-    card.querySelector('summary').append(message);
+    card.querySelector('.project-status').append(message);
   }
   message.textContent = 'Verversen mislukt: ' + reason;
 }
@@ -494,7 +602,7 @@ function refreshErrorReason(error) {
   return error.message;
 }
 
-const snapshotRefresh = document.querySelector('#snapshot-refresh');
+const snapshotRefresh = dashboard.querySelector('#snapshot-refresh');
 snapshotRefresh.addEventListener('click', async () => {
   snapshotRefresh.disabled = true;
   snapshotStatus.textContent = 'CoLaib-momentopname ophalen…';
@@ -529,3 +637,7 @@ snapshotRefresh.addEventListener('click', async () => {
     snapshotRefresh.disabled = false;
   }
 });
+
+renderFilters();
+filters.hidden = false;
+offlineGo.hidden = false;

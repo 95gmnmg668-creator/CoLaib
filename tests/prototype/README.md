@@ -17,7 +17,7 @@ To use Playwright's Chromium, run `npm exec --prefix tests/prototype -- playwrig
 
 The checks exercise focus, both in-page close paths, browser-side close, independent attention signals, horizontal reflow and WCAG-tagged axe rules. They also check that an older snapshot never replaces a newer one and that a failed refresh keeps the last status with the reason next to it.
 
-macOS Spaces, browser zoom and screen-reader announcements need manual validation. For the screen reader, include the loaded project cards: the project name is an `<h4>` inside `<summary>`, so check that both the heading and the expanded or collapsed state are announced, and that a refresh error is read with the card.
+macOS Spaces, browser zoom and screen-reader announcements need manual validation. For the screen reader, include the loaded project cards: the project name is an `<h3>` inside `<summary>`, so check that both the heading and the expanded or collapsed state are announced, and that a refresh error is read with the card.
 
 The separate Firefox check exercises the floating window when available and verifies recovery when it cannot open. It also checks the normal window. After starting the prototype and installing the development dependencies, run:
 
