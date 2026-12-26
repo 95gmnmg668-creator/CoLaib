@@ -304,6 +304,11 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.equal(await refreshError.textContent(), 'Verversen mislukt: ' + reason);
       assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), newest);
     }
+    // A reachable publication clears the error, even when its older snapshot is skipped.
+    await refresh.click();
+    await page.getByText(/^Overgeslagen: deze momentopname is ouder/).waitFor();
+    assert.equal(await refreshError.count(), 0);
+    assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), newest);
     // An impossible future time must not lock out every later status.
     publication = { ...published, observedAt: '2099-01-01T00:00:00Z' };
     await refresh.click();

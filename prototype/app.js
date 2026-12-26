@@ -511,6 +511,9 @@ snapshotRefresh.addEventListener('click', async () => {
     }
     if (loadProjectSnapshot(snapshot, 'snapshot.json')) {
       snapshotStatus.textContent = 'Laatste gepubliceerde CoLaib-momentopname geladen.';
+    } else {
+      // The publication was reachable, so an earlier refresh error no longer applies.
+      snapshotProjects.querySelector('.snapshot-error')?.remove();
     }
   } catch (error) {
     const reason = refreshErrorReason(error);
