@@ -1,6 +1,14 @@
 name: Publish public CoLaib status
 
+# GitHub delays and drops scheduled runs, so the schedule is only a safety net.
+# Status changes arrive as comments or merges; those events publish straight away.
+# Do not filter issue_comment in a job condition: a skipped run would still replace
+# a pending relevant run in the concurrency group below.
 on:
+  issue_comment:
+    types: [created, edited, deleted]
+  push:
+    branches: [main]
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
