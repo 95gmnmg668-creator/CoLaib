@@ -42,6 +42,19 @@ function source(item, extra = {}) {
   return { url: item.html_url, updatedAt: item.updated_at ?? item.created_at, author: item.user?.login, ...extra };
 }
 
+// True when the connector itself reported that a review did not run (usage limit or failure).
+export function codexReviewRefused(comments) {
+  return comments.some((c) => {
+    if (c.user?.login?.toLowerCase() !== CODEX_CONNECTOR_LOGIN) return false;
+    if (CODEX_LIMIT_RE.test(c.body ?? '')) return true;
+    try {
+      return JSON.parse(CODEX_STATE_RE.exec(c.body ?? '')?.[1] ?? '{}').code_review?.status === 'failed';
+    } catch {
+      return false;
+    }
+  });
+}
+
 // Codex review execution for one PR, from issue comments. Returns an execution record or null.
 export function codexReviewExecution(pr, comments) {
   const sorted = [...comments].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));

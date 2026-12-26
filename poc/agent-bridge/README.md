@@ -23,6 +23,15 @@ GITHUB_TOKEN=... node src/cli.js codex --repo owner/name --pr 7 --head <sha> --i
 collaborator) and from logins given with `--ack-author`. Records from anyone else are left out and
 listed under `untrusted`. For the Codex connector only its review markers count.
 
+`analyse` reports what goes well and what goes wrong, compared with the period before. It is
+read-only and states observations with links, not causes. Add `--json` for the raw numbers.
+
+```sh
+GITHUB_TOKEN=... node src/cli.js analyse --repo owner/name --days 14
+```
+
+Lessons drawn from it belong in [docs/LEARNING.md](../../docs/LEARNING.md).
+
 Behind a proxy, Node needs `NODE_USE_ENV_PROXY=1`.
 
 Command channel (answer, stop, start, resume, deadline) and acknowledgements:
