@@ -6,6 +6,8 @@ Stay in control while AI works. Reduce context switching across concurrent AI-dr
 ## Primary experience
 A compact floating web window using Document Picture-in-Picture, showing multiple projects, current activity, agent status, personal actions and blockers. Provide start, resume and stop controls where supported. The initial local prototype was successfully tested by the project owner on macOS, including switching Spaces.
 
+The leading UX and UI reference is the owner's original dashboard: [docs/design](design/README.md).
+
 ## Full view
 Show project goals, milestones, understandable functional work packages, remaining work, recent outcomes, dependencies and personal actions. Technical issues and PRs are secondary details. Avoid percentage-based progress and stale status presented as live.
 

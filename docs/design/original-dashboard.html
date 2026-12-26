@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CoLaib · Projectoverzicht</title>
+  <style>
+:root {
+  color-scheme: dark;
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #f2f4f4;
+  background: #101113;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+main { width: min(100% - 32px, 840px); margin: 0 auto; padding: 38px 0; }
+.intro { margin-bottom: 24px; }
+.brand { margin: 0 0 12px; font-size: .88rem; font-weight: 700; }
+.brand span { margin-inline-start: .65rem; color: #b8bdc2; font-weight: 400; }
+h1 { margin: 0; font-size: clamp(1.65rem, 5vw, 2.8rem); line-height: 1.12; letter-spacing: -.045em; }
+p { margin: 4px 0; }
+.intro > p:last-child, .panel-header p, small, .detail, .empty { color: #b8bdc2; }
+.workspace { display: grid; grid-template-columns: minmax(0, 250px) minmax(0, 1fr); gap: 20px; align-items: start; }
+fieldset { padding: 0; border: 0; margin: 0; min-width: 0; }
+legend, .scenario { font-size: .83rem; font-weight: 700; margin-bottom: 8px; }
+fieldset label {
+  display: flex; align-items: flex-start; gap: 8px; padding: 11px 9px; margin-bottom: 6px;
+  border: 1px solid #52575e; border-radius: 9px; cursor: pointer;
+}
+fieldset label:has(input:checked) { background: #26292e; border-color: #bac0c7; }
+input { accent-color: #d7dadf; margin-top: 5px; }
+small { display: block; font-size: .8rem; }
+.scenario { display: block; margin-top: 14px; }
+select, button { font: inherit; color: inherit; background: #23262a; border: 1px solid #666d75; border-radius: 7px; }
+select { width: 100%; padding: 8px; }
+button { min-height: 32px; min-width: 32px; cursor: pointer; }
+:focus-visible { outline: 2px solid #f2f4f4; outline-offset: 3px; }
+.panel { border: 0; border-radius: 14px; background: #191b1e; overflow: hidden; }
+.panel-header { padding: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.panel-header h2 { margin: 0; font-size: 1.1rem; }
+.panel-header p, #count { font-size: .78rem; }
+#count { flex-shrink: 0; color: #c4c9ce; }
+.notice { display: grid; grid-template-columns: 26px minmax(0,1fr) auto; gap: 10px; padding: 11px 14px; background: #111315; }
+.notice:nth-child(even) { background: #1a1d20; }
+.symbol { grid-column: 1; grid-row: 1; display: grid; place-items: center; width: 24px; height: 24px; color: #e6e9ed; border-radius: 6px; background: #30343a; font-weight: 700; }
+.notice > div { grid-column: 2; grid-row: 1; }
+.notice > button { grid-column: 3; grid-row: 1; align-self: start; }
+.kind { font-size: .75rem; font-weight: 700; color: #d3d8dd; }
+.notice h3 { margin: 0; font-size: .91rem; line-height: 1.32; }
+.detail { font-size: .78rem; overflow-wrap: anywhere; }
+[data-direction="signal"] .needs-owner .symbol, [data-direction="spectrum"] .needs-owner .symbol { background: #c6ff59; color: #141619; }
+[data-direction="spectrum"] [data-kind="blocker"] .symbol { background: #ffc97a; color: #141619; }
+[data-direction="spectrum"] [data-kind="result"] .symbol { background: #8deafa; color: #141619; }
+[data-direction="spectrum"] [data-kind="failed"] .symbol { background: #ff9fbc; color: #141619; }
+[data-direction="spectrum"] [data-kind="running"] .symbol { background: #d0bbff; color: #141619; }
+.empty { padding: 12px 14px 18px; border-top: 1px solid #3c4148; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (max-width: 620px) {
+  main { padding-top: 20px; }
+  .workspace { grid-template-columns: minmax(0,1fr); gap: 14px; }
+}
+
+[data-direction="signal"] [data-kind="blocker"] .symbol { background: #ffc97a; color: #141619; }
+[data-direction="signal"] [data-kind="result"] .symbol { background: #8deafa; color: #141619; }
+
+[data-direction="signal"] .notice > button:not([aria-disabled="true"]),
+[data-direction="spectrum"] .notice > button:not([aria-disabled="true"]) {
+  border-color: #8deafa;
+}
+</style>
+  <style>
+main.project-dashboard { max-width: 720px; }
+.project-dashboard .panel { margin-block: 18px; }
+.project-dashboard .notice { align-items: start; }
+.project-link {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-height: 36px;
+  border: 1px solid #ffc97a;
+  border-radius: 7px;
+  color: inherit;
+  text-decoration: none;
+}
+.needs-owner .project-link { border-color: #c6ff59; }
+.project { background: #191b1e; border-radius: 14px; }
+.project summary {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  min-height: 48px;
+  cursor: pointer;
+  list-style: none;
+}
+.project summary::-webkit-details-marker { display: none; }
+.project summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-inline: 5px;
+  border: solid #bfc5cb;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.project[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.project summary:focus-visible { outline-offset: -3px; }
+.project-dashboard .action-symbol { background: #c6ff59; color: #141619; }
+.project .blocker-symbol { background: #ffc97a; color: #141619; }
+.project:target summary { outline: 2px solid #f2f4f4; outline-offset: -3px; }
+
+.status-filters:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.status-filters button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  font-size: 1.1rem;
+}
+.status-filters button[aria-pressed="true"] {
+  border-color: #c6ff59;
+  background: #303824;
+  font-weight: 700;
+}
+
+
+
+.project-status { display: grid; gap: 3px; }
+.project-signal {
+  display: block;
+  color: #bfc5cb;
+  font-size: .78rem;
+}
+.project-signal.new-result > span { color: #8deafa; }
+.project-events {
+  margin: 0;
+  padding: 0 14px 12px 50px;
+  list-style: none;
+  color: #bfc5cb;
+  font-size: .83rem;
+}
+.project-events li + li { margin-top: 5px; }
+
+.project-list { display: grid; gap: 14px; }
+.project summary { padding: 14px; }
+.project summary h3 { margin: 0 0 3px; font-size: 1.1rem; }
+.project summary .symbol { align-self: start; }
+.project-events li { padding: 7px 9px; border-radius: 5px; background: #111315; }
+.project-events li:nth-child(even) { background: #1a1d20; }
+
+#projects-title { margin: 0 0 10px; font-size: 1.1rem; }
+
+.continue-action {
+  margin-block: 8px 0;
+  padding: 3px 10px;
+  border-color: #c6ff59;
+  font-size: .83rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .project summary::after { transition: transform 320ms ease-in-out; }
+  .project[open] .project-events { animation: reveal-events 380ms ease-out; }
+  .project.status-updated { animation: highlight-project 1000ms ease-in-out; }
+}
+
+@keyframes reveal-events {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes highlight-project {
+  0%, 30% { background-color: #303824; }
+  to { background-color: #191b1e; }
+}
+
+@property --time-left {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 100%;
+}
+
+.notice-resolved { --dismiss-delay: 6000; }
+.notice-resolved[hidden] { display: none; }
+.notice-resolved:not([hidden])::after {
+  content: '';
+  grid-column: 3;
+  grid-row: 1;
+  width: 15px;
+  height: 15px;
+  margin: 4px 3px 0;
+  border-radius: 50%;
+  background: conic-gradient(#8deafa var(--time-left), #40464c 0);
+  mask: radial-gradient(transparent 52%, #000 56%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .notice-resolved:not([hidden])::after {
+    animation: dismiss-countdown calc(var(--dismiss-delay) * 1ms) linear forwards;
+  }
+}
+
+@keyframes dismiss-countdown {
+  to { --time-left: 0%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .project-dashboard .notice-dismissing {
+    box-sizing: border-box;
+    overflow: hidden;
+    animation: dismiss-notice 420ms ease-in-out both;
+  }
+}
+
+@keyframes dismiss-notice {
+  from { height: var(--resolved-height); opacity: 1; }
+  45% { opacity: 0; }
+  to { height: 0; padding-block: 0; opacity: 0; }
+}
+
+.project-signal.project-age { color: #a0a8b0; }
+
+.pause-pulse { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .project-dashboard:has(.long-block:not([hidden])) .pause-pulse {
+    display: grid;
+    place-items: center;
+    flex: 0 0 28px;
+    height: 28px;
+    color: #a0a8b0;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .project-dashboard:not(:has(.pause-pulse input:checked)) .long-block > .symbol {
+    animation: blocker-pulse 14s ease-in-out infinite;
+  }
+}
+
+@keyframes blocker-pulse {
+  0%, 9%, 100% { box-shadow: 0 0 0 0 rgb(255 201 122 / 0%); }
+  4.5% { box-shadow: 0 0 0 5px rgb(255 201 122 / 30%); }
+}
+
+.pause-pulse:hover { background: #23262a; }
+.pause-pulse:has(input:focus-visible) { outline: 2px solid #f2f4f4; }
+.pause-pulse > span {
+  box-sizing: border-box;
+  width: 9px;
+  height: 11px;
+  border-inline: 2px solid currentColor;
+}
+.pause-pulse input:checked + span {
+  width: 0;
+  height: 0;
+  border: 0;
+  border-block: 5px solid transparent;
+  border-left: 8px solid currentColor;
+}
+
+.window-button { padding: 3px 10px; font-size: .83rem; }
+
+.window-return-icon { display: none; }
+.dashboard-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.dashboard-toolbar .window-controls { margin-inline-start: auto; }
+.is-floating .intro,
+.is-floating .dashboard-toolbar { margin: 0; }
+.is-floating .intro .brand,
+.is-floating .window-label { display: none; }
+.is-floating .intro h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.is-floating .intro #window-feedback:empty { display: none; }
+.is-floating .window-return-icon { display: inline; }
+.is-floating .window-button,
+.is-floating .status-filters button {
+  width: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  font-size: .85rem;
+}
+.is-floating .status-filters:not([hidden]) { gap: 6px; }
+.is-floating .panel { margin-block: 10px 14px; }
+
+.window-controls { display: flex; align-items: center; gap: 6px; }
+.density-button[aria-pressed="true"] { border-color: #c6ff59; background: #303824; }
+.is-compact { padding-block: 6px; }
+.is-compact .panel { margin-block: 6px 9px; }
+.is-compact .panel-header { padding: 5px 8px; align-items: center; }
+.is-compact .panel-header h2,
+.is-compact #projects-title,
+.is-compact .project summary h3 { font-size: .9rem; }
+.is-compact #projects-title { margin-bottom: 5px; }
+.is-compact .notice,
+.is-compact .project summary {
+  grid-template-columns: 19px minmax(0, 1fr) auto;
+  gap: 6px;
+  padding: 5px 8px;
+}
+.is-compact .symbol { width: 18px; height: 18px; border-radius: 4px; font-size: .75rem; }
+.is-compact .project summary { min-height: 36px; }
+.is-compact .project-status { gap: 1px; font-size: .8rem; }
+.is-compact .project-list { gap: 5px; }
+.is-compact .project-events { padding: 0 8px 6px 33px; }
+.is-compact .project-events li { padding: 4px 6px; }
+.is-compact .project-link { width: 26px; min-height: 26px; }
+.is-compact .continue-action { margin-block-start: 4px; min-height: 26px; }
+.is-compact #atlas-next-step { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.is-compact .notice .kind { margin: 0 0 2px; }
+.is-compact .notice .kind,
+.is-compact .project summary h3 { line-height: 18px; }
+.is-compact .project summary { align-items: start; }
+.is-compact .project summary::after { margin-block-start: 5px; }
+.is-compact .notice .detail,
+.is-compact .project-status { line-height: 1.35; }
+</style>
+</head>
+<body>
+<main class="project-dashboard">
+  <header class="intro">
+    <p class="brand">CoLaib <span>Fictieve gegevens</span></p>
+    <h1>Projectoverzicht</h1>
+    <div class="dashboard-toolbar">
+      <div class="status-filters" role="group" aria-label="Filter projecten op status" hidden>
+        <button type="button" data-filter="blocked" aria-pressed="false" aria-controls="project-list" aria-label="Geblokkeerd" title="Geblokkeerd"><span aria-hidden="true">Ⅱ</span></button>
+        <button type="button" data-filter="running" aria-pressed="false" aria-controls="project-list" aria-label="Bezig" title="Bezig"><span aria-hidden="true">▶</span></button>
+      </div>
+      <div class="window-controls">
+        <button class="window-button density-button" type="button" id="compact-view" aria-label="Extra compacte weergave" aria-pressed="false" title="Extra compact weergeven"><span aria-hidden="true">≡</span></button>
+        <button class="window-button" type="button" id="small-window" aria-label="Klein venster" title="Klein venster"><span class="window-label">Klein venster</span><span class="window-return-icon" aria-hidden="true">↗</span></button>
+      </div>
+    </div>
+    <p class="detail" id="window-feedback" role="status"></p>
+  </header>
+  <p class="sr-only" id="filter-feedback" role="status"></p>
+
+  <section class="panel" aria-labelledby="attention-title" data-direction="signal">
+    <header class="panel-header">
+      <h2 id="attention-title" tabindex="-1">Jouw aandacht</h2>
+      <label class="pause-pulse" title="Puls pauzeren"><input type="checkbox" class="sr-only" aria-label="Puls pauzeren"><span aria-hidden="true"></span></label>
+    </header>
+    <div>
+      <article class="notice needs-owner">
+        <span class="symbol" aria-hidden="true">!</span>
+        <div>
+          <p class="kind" id="atlas-action-kind">Atlas · Besluit nodig</p>
+          <h3 id="atlas-action-title">Geef akkoord op de voorgestelde indeling</h3>
+          <p class="detail" id="atlas-next-step">Daarna kan Codex het zoekscherm uitwerken.</p>
+          <button type="button" class="continue-action" id="atlas-continue" aria-describedby="atlas-next-step" hidden>Go</button>
+          <p class="detail" id="atlas-action-feedback" tabindex="-1"></p>
+        </div>
+      </article>
+      <article class="notice" data-kind="blocker">
+        <span class="symbol" aria-hidden="true">Ⅱ</span>
+        <div><p class="kind">Nova · Geblokkeerd</p><h3>Bevestig toegang tot de testomgeving</h3></div>
+        <a class="project-link" href="#nova" aria-label="Bekijk Nova"><span aria-hidden="true">↗</span></a>
+      </article>
+    </div>
+  </section>
+
+  <section aria-labelledby="projects-title">
+    <h2 id="projects-title">Projecten</h2>
+    <div class="project-list" id="project-list">
+      <details class="project" id="atlas" data-status="decision">
+        <summary><span class="symbol action-symbol" aria-hidden="true">!</span><div><h3>Atlas</h3><span class="project-status"><span id="atlas-main-status">Wacht op jouw besluit</span><span class="project-signal new-result"><span aria-hidden="true">✦</span> Nieuw resultaat</span></span></div></summary>
+        <ul class="project-events">
+          <li><strong>Nieuw resultaat</strong> · Zoekproef afgerond door Codex.</li>
+          <li><strong>Gezien</strong> · Ontwerpnotitie gelezen.</li>
+          <li id="atlas-pending-decision"><strong>Actie nodig</strong> · Geef akkoord op de voorgestelde indeling.</li>
+          <li><strong>Nieuw resultaat</strong> · Codex heeft de mobiele weergave getest.</li>
+          <li><strong>In wachtrij</strong> · Toetsenbordcontrole van de gekozen indeling.</li>
+        </ul>
+      </details>
+      <details class="project" id="nova" data-status="blocked" data-confirmed-blocked-minutes="42">
+        <summary><span class="symbol blocker-symbol" aria-hidden="true">Ⅱ</span><div><h3>Nova</h3><span class="project-status">Geblokkeerd door ontbrekende toegang<span class="project-signal project-age">Sinds <time datetime="PT42M">42 min</time></span></span></div></summary>
+        <ul class="project-events">
+          <li><strong>Verouderd</strong> · Laatste volledige momentopname 38 minuten geleden. De toegangsblokkade is zojuist opnieuw bevestigd.</li>
+          <li><strong>Mislukt</strong> · Laatste poging om de testomgeving te openen.</li>
+          <li><strong>Onbekend</strong> · Claude heeft de retry nog niet bevestigd.</li>
+          <li><strong>Geblokkeerd</strong> · Claude wacht op toegang tot de testomgeving.</li>
+          <li><strong>Gezien</strong> · Verslag van de vorige browsertest gelezen.</li>
+          <li><strong>In wachtrij</strong> · Nieuwe browsertest zodra de toegang werkt.</li>
+        </ul>
+      </details>
+      <details class="project" id="orion" data-status="running">
+        <summary><span class="symbol" aria-hidden="true">▶</span><div><h3>Orion</h3><span class="project-status">Bezig bij laatste signaal<span class="project-signal "><span aria-hidden="true">○</span> 1 taak in wachtrij</span></span></div></summary>
+        <ul class="project-events">
+          <li><strong>Bezig bij laatste signaal</strong> · Codex controleerde 4 minuten geleden de bronlinks.</li>
+          <li><strong>In wachtrij</strong> · Samenvatting van de broncontrole.</li>
+          <li><strong>Gestopt</strong> · Vorige offline proef beëindigd.</li>
+          <li><strong>Nieuw resultaat</strong> · Claude heeft de bronlijst opgeschoond.</li>
+          <li><strong>Mislukt</strong> · De export kon het statusbestand niet opslaan.</li>
+          <li><strong>Onbekend</strong> · Geen ontvangstbevestiging voor de volgende opdracht.</li>
+        </ul>
+      </details>
+    </div>
+  </section>
+</main>
+<script>
+'use strict';
+
+const dashboard = document.querySelector('.project-dashboard');
+
+const filters = dashboard.querySelector('.status-filters');
+const statusButtons = [...filters.querySelectorAll('button')];
+const selected = new Set(["decision"]);
+const projects = [...document.querySelectorAll('.project')];
+const feedback = dashboard.querySelector('#filter-feedback');
+
+function renderFilters() {
+  for (const button of statusButtons) {
+    button.setAttribute('aria-pressed', String(selected.has(button.dataset.filter)));
+  }
+  for (const project of projects) {
+    project.hidden = !selected.has(project.dataset.status);
+  }
+  const visible = projects.filter(project => !project.hidden).length;
+  feedback.textContent = visible === 1 ? '1 project zichtbaar.' : visible + ' projecten zichtbaar.';
+}
+
+for (const button of statusButtons) {
+  button.addEventListener('click', () => {
+    const status = button.dataset.filter;
+    if (selected.has(status)) selected.delete(status);
+    else selected.add(status);
+    renderFilters();
+  });
+}
+
+for (const link of document.querySelectorAll('.project-link')) {
+  link.addEventListener('click', () => {
+    const target = dashboard.querySelector(link.hash);
+    if (target.hidden) {
+      selected.add(target.dataset.status);
+      renderFilters();
+    }
+  });
+}
+
+if (new URLSearchParams(location.search).has('alle-statussen')) {
+  for (const project of projects) {
+    selected.add(project.dataset.status);
+    project.open = true;
+  }
+}
+
+renderFilters();
+filters.hidden = false;
+
+const continueButton = dashboard.querySelector('#atlas-continue');
+continueButton.addEventListener('click', () => {
+  if (continueButton.hidden) return;
+
+  const atlas = dashboard.querySelector('#atlas');
+  atlas.dataset.status = 'running';
+  const projectIcon = atlas.querySelector('.symbol');
+  projectIcon.textContent = '▶';
+  projectIcon.classList.remove('action-symbol');
+  dashboard.querySelector('#atlas-main-status').textContent = 'Codex werkt de indeling uit';
+  dashboard.querySelector('#atlas-pending-decision').innerHTML = '<strong>Akkoord gegeven</strong> · De voorgestelde indeling is bevestigd.';
+  const attentionRow = continueButton.closest('.notice');
+  attentionRow.classList.remove('needs-owner');
+  attentionRow.querySelector('.symbol').textContent = '✓';
+  dashboard.querySelector('#atlas-action-kind').textContent = 'Atlas · Afgehandeld';
+  dashboard.querySelector('#atlas-action-title').textContent = 'Indeling goedgekeurd';
+  dashboard.querySelector('#atlas-next-step').hidden = true;
+  continueButton.hidden = true;
+  const confirmation = dashboard.querySelector('#atlas-action-feedback');
+  confirmation.textContent = 'Akkoord gegeven. In deze proef gaat Codex nu verder.';
+  confirmation.focus({ preventScroll: true });
+  attentionRow.classList.add('notice-resolved');
+  const duration = Number(getComputedStyle(attentionRow).getPropertyValue('--dismiss-delay'));
+  window.setTimeout(async () => {
+    if (attentionRow.contains(attentionRow.ownerDocument.activeElement)) {
+      dashboard.querySelector('#attention-title').focus({ preventScroll: true });
+    }
+    attentionRow.style.setProperty('--resolved-height', attentionRow.getBoundingClientRect().height + 'px');
+    attentionRow.classList.add('notice-dismissing');
+    await Promise.allSettled(attentionRow.getAnimations().map(animation => animation.finished));
+    attentionRow.hidden = true;
+    atlas.classList.add('status-updated');
+  }, duration);
+  selected.add('running');
+  renderFilters();
+});
+continueButton.hidden = false;
+
+for (const link of document.querySelectorAll('.notice[data-kind="blocker"] .project-link')) {
+  const project = dashboard.querySelector(link.hash);
+  const longBlock = project.dataset.status === 'blocked' &&
+    Number(project.dataset.confirmedBlockedMinutes) > 30;
+  link.closest('.notice').classList.toggle('long-block', longBlock);
+}
+
+const pauseControl = dashboard.querySelector('.pause-pulse input');
+
+function updatePulseTooltip() {
+  pauseControl.closest('label').title = pauseControl.checked ? 'Puls hervatten' : 'Puls pauzeren';
+}
+
+pauseControl.addEventListener('change', updatePulseTooltip);
+window.addEventListener('pageshow', updatePulseTooltip);
+
+const windowButton = dashboard.querySelector('#small-window');
+const windowFeedback = dashboard.querySelector('#window-feedback');
+const home = dashboard.parentElement;
+let smallWindow = null;
+
+windowButton.addEventListener('click', async () => {
+  if (smallWindow) {
+    smallWindow.close();
+    return;
+  }
+  if (!window.documentPictureInPicture?.requestWindow) {
+    windowFeedback.textContent = 'Klein venster is beschikbaar in desktop-Chrome met Picture-in-Picture.';
+    return;
+  }
+
+  windowButton.disabled = true;
+  try {
+    const opened = await window.documentPictureInPicture.requestWindow({ width: 380, height: 480 });
+    smallWindow = opened;
+    opened.addEventListener('pagehide', () => {
+      home.append(dashboard);
+      smallWindow = null;
+      dashboard.classList.remove('is-floating');
+      windowButton.setAttribute('aria-label', 'Klein venster');
+      windowButton.title = 'Klein venster';
+      windowButton.focus();
+    }, { once: true });
+    const target = opened.document;
+    target.title = 'CoLaib';
+    target.documentElement.lang = document.documentElement.lang;
+    for (const source of document.querySelectorAll('style, link[rel="stylesheet"]')) {
+      const copy = source.cloneNode(true);
+      if (source.tagName === 'LINK') copy.href = source.href;
+      target.head.append(copy);
+    }
+    target.body.append(dashboard);
+    windowFeedback.textContent = '';
+    dashboard.classList.add('is-floating');
+    windowButton.setAttribute('aria-label', 'Terug naar normaal venster');
+    windowButton.title = 'Terug naar normaal venster';
+  } catch {
+    smallWindow?.close();
+    windowFeedback.textContent = 'Het kleine venster kon niet worden geopend.';
+  } finally {
+    windowButton.disabled = false;
+    windowButton.focus();
+  }
+});
+
+const compactButton = dashboard.querySelector('#compact-view');
+compactButton.addEventListener('click', () => {
+  const compact = dashboard.classList.toggle('is-compact');
+  compactButton.setAttribute('aria-pressed', String(compact));
+  compactButton.title = compact ? 'Ruimer weergeven' : 'Extra compact weergeven';
+});
+</script>
+</body>
+</html>
