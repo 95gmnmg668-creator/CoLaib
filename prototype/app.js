@@ -617,6 +617,10 @@ function snapshotState(snapshot) {
   if (snapshot.humanActions.length) return ['decision', 'Wacht op jouw actie', '!', 'action-symbol'];
   if (snapshot.blockers.length) return ['blocked', 'Geblokkeerd', 'Ⅱ', 'blocker-symbol'];
   if (snapshot.executions.some(item => item.state === 'running')) return ['running', 'Bezig bij laatste signaal', '▶'];
+  // Not knowing, or a failed task, must never look like everything is fine.
+  if (snapshot.executions.some(item => item.state === 'failed')) return ['idle', 'Laatste taak mislukt', '!'];
+  if (snapshot.executions.some(item => !executionLabels.has(item.state))) return ['idle', 'Status van een taak onbekend', '?'];
+  if (snapshot.executions.some(item => ['requested', 'accepted'].includes(item.state))) return ['idle', 'Wacht op bevestiging', '○'];
   return ['idle', 'Geen open acties of blokkades', '✓'];
 }
 

@@ -105,8 +105,10 @@ export function planInbox(records, { agent, trusted, ackAuthors, now = new Date(
 // Runs one checkpoint: plan, persist acks, apply handlers, persist final acks.
 //   post(text) writes a comment to the channel (GitHub in production, in-memory in tests).
 //   handlers[type](command) performs the work idempotently and returns an effect description.
+//   refresh() reads the channel again. An earlier command can take long; without it only the expiry
+//     time is checked again before the next one starts.
 //   safeStop() brings in-flight work to a safe state (e.g. push WIP to the task branch, no merge).
-export async function checkpoint({ records, agent, trusted, ackAuthors, now = new Date(), post, handlers, safeStop }) {
+export async function checkpoint({ records, agent, trusted, ackAuthors, now = new Date(), post, handlers, safeStop, refresh, clock = () => new Date() }) {
   const plan = planInbox(records, { agent, trusted, ackAuthors, now });
   const writes = [];
   const write = async (record, text = '') => {
@@ -115,17 +117,33 @@ export async function checkpoint({ records, agent, trusted, ackAuthors, now = ne
   };
   for (const a of plan.acks) await write(a);
 
-  if (plan.stop) {
-    const effect = await safeStop(plan.stop);
-    const stoppedCommands = plan.explicitStops.length ? plan.explicitStops : [plan.stop];
+  const stop = async (current, at) => {
+    const effect = await safeStop(current.stop);
+    const stoppedCommands = current.explicitStops.length ? current.explicitStops : [current.stop];
     for (const command of stoppedCommands) {
       await write(ack(command, 'stopped', {
-        agent, now, effect, reason: command.type === 'deadline' ? 'deadline passed' : undefined,
+        agent, now: at, effect, reason: command.type === 'deadline' ? 'deadline passed' : undefined,
       }));
     }
-    return { stopped: true, plan, writes };
-  }
-  for (const command of plan.process) {
+    return { stopped: true, plan: current, writes };
+  };
+
+  if (plan.stop) return stop(plan, now);
+  for (const [index, command] of plan.process.entries()) {
+    // Permission can change while the previous command ran: decide again just before acting.
+    if (index > 0) {
+      const at = clock();
+      const latest = planInbox(refresh ? await refresh() : records, { agent, trusted, ackAuthors, now: at });
+      if (latest.stop) {
+        const stopIds = [latest.stop, ...latest.explicitStops].map((c) => c.id);
+        for (const a of latest.acks.filter((a) => stopIds.includes(a.id))) await write(a);
+        return stop(latest, at);
+      }
+      if (!latest.process.some((c) => c.id === command.id)) {
+        for (const a of latest.acks.filter((a) => a.id === command.id)) await write(a);
+        continue;
+      }
+    }
     const handler = handlers[command.type];
     if (!handler) {
       await write(ack(command, 'rejected', { agent, now, reason: `unsupported command type ${command.type}` }));

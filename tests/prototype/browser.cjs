@@ -656,6 +656,19 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.equal(await blocked.getByText('Langste blokkade').count(), text ? 1 : 0);
       if (text) await blocked.getByText(text, { exact: true }).waitFor();
     }
+    // An unknown or failed task never looks like everything is fine.
+    for (const [state, text, symbol] of [
+      ['failed', 'Laatste taak mislukt', '!'], ['iets-nieuws', 'Status van een taak onbekend', '?'], [undefined, 'Status van een taak onbekend', '?'],
+      ['requested', 'Wacht op bevestiging', '○'], ['completed', 'Geen open acties of blokkades', '✓'],
+    ]) {
+      await blocked.getByLabel('CoLaib-statusbestand (JSON)').setInputFiles({
+        name: 'task.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+          ...snapshot, humanActions: [], blockers: [], results: [], executions: [{ agent: 'Codex', state }],
+        })),
+      });
+      await blocked.locator('.snapshot-card .project-status', { hasText: text }).waitFor();
+      assert.equal(await blocked.locator('.snapshot-card .symbol').textContent(), symbol, String(state));
+    }
     await blocked.close();
     // The content security policy allows the app itself, also in the floating window, and nothing else.
     const guarded = await browser.newPage({ viewport: { width: 800, height: 700 } });
