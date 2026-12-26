@@ -103,11 +103,11 @@ Records are invisible HTML comments in any issue/PR comment: `<!-- colaib:v1 {js
 
 | Kind | States | Written by | Notes |
 | --- | --- | --- | --- |
-| `human_action` | open → resolved | agent | must have what, why, where, next |
+| `human_action` | open → resolved | agent | must have what, why, where, next; optional `response`: `approve`, `choose` with 2–4 options (`id`, `label`, optional `advice`) or `elsewhere`. Without it CoLaib only links to the source |
 | `result` | new → acknowledged | agent | acknowledgement is not approval |
-| `blocker` | open → resolved | agent | may need no human |
+| `blocker` | open → resolved | agent | may need no human; optional `since`: when it started, with an explicit offset |
 | `execution` | requested → accepted → running → completed / failed / cancelled / unknown | CoLaib/adapter/agent | separate dimension |
-| `command` | issued / withdrawn | CoLaib | `answer`, `stop`, `start`, `resume`, `deadline` |
+| `command` | issued / withdrawn | CoLaib | `answer`, `stop`, `start`, `resume`, `deadline`. An `answer` may carry `decision`: `approve`, `choose` with an `option` id, or `decline` with the explanation in `text`. The agent rejects an option the action did not offer |
 | `ack` | received → done / stopped / rejected | target agent | id = command id |
 
 Rules implemented in the PoC:

@@ -86,3 +86,39 @@ test('unrecognized record kinds are reported alongside valid records', () => {
     ['kind must be a string'],
   ]);
 });
+
+test('a human action can say how it is answered, within small limits', () => {
+  const option = (id, label = id) => ({ id, label });
+  const errors = (response) => validateRecord({ ...action, response });
+  assert.deepEqual(errors({ type: 'approve' }), []);
+  assert.deepEqual(errors({ type: 'elsewhere' }), []);
+  assert.deepEqual(errors({ type: 'choose', options: [{ ...option('yes'), advice: 'Free' }, option('no')] }), []);
+  for (const response of [
+    null, 'approve', { type: 'go' }, { type: 'approve', options: [option('a'), option('b')] },
+    { type: 'choose' }, { type: 'choose', options: [option('a')] },
+    { type: 'choose', options: ['a', 'b', 'c', 'd', 'e'].map((id) => option(id)) },
+    { type: 'choose', options: [option('a'), option('a')] },
+    { type: 'choose', options: [option('a'), null] },
+    { type: 'choose', options: [option('a'), option('b', 'x'.repeat(81))] },
+    { type: 'choose', options: [option('a'), { ...option('b'), advice: 1 }] },
+  ]) assert.equal(errors(response).length, 1, JSON.stringify(response));
+});
+
+test('an answer states its decision; sending back needs an explanation', () => {
+  const errors = (fields) => validateRecord({
+    kind: 'command', id: 'c1', agent: 'claude', type: 'answer', state: 'issued',
+    issuedAt: '2026-12-26T10:00:00Z', answers: 'grant-push', text: '', ...fields,
+  });
+  assert.deepEqual(errors({}), [], 'existing answers without a decision stay valid');
+  assert.deepEqual(errors({ decision: 'approve' }), []);
+  assert.deepEqual(errors({ decision: 'choose', option: 'yes' }), []);
+  assert.deepEqual(errors({ decision: 'decline', text: 'Put the agenda first' }), []);
+  for (const fields of [{ decision: 'maybe' }, { decision: 'choose' }, { decision: 'decline', text: ' ' },
+    { decision: 'approve', option: 'yes' }]) assert.equal(errors(fields).length, 1, JSON.stringify(fields));
+});
+
+test('a blocker may report when it started, but not with an ambiguous time', () => {
+  const blocker = { kind: 'blocker', id: 'b1', state: 'open', what: 'No access' };
+  assert.deepEqual(validateRecord({ ...blocker, since: '2026-12-26T10:00:00+01:00' }), []);
+  assert.equal(validateRecord({ ...blocker, since: '2026-12-26 10:00' }).length, 1);
+});
