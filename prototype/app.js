@@ -218,6 +218,8 @@ const snapshotProjects = document.querySelector('#snapshot-projects');
 const snapshotSelect = document.querySelector('#snapshot-select');
 const snapshotChoice = document.querySelector('#snapshot-project-choice');
 const loadedSnapshots = new Map();
+// Tolerates a slightly slow local clock when checking for impossible snapshot times.
+const snapshotClockTolerance = 5 * 60 * 1000;
 
 snapshotSelect.addEventListener('change', () => {
   const selected = loadedSnapshots.get(snapshotSelect.value);
@@ -435,11 +437,25 @@ snapshotFile.addEventListener('change', async () => {
 });
 
 
+// A snapshot dated in the future is not evidence of a newer status, so it never blocks a replacement.
+function isNewerSnapshot(current, incoming) {
+  const currentTime = Date.parse(current.observedAt);
+  return currentTime > Date.parse(incoming.observedAt)
+    && currentTime <= Date.now() + snapshotClockTolerance;
+}
+
+// Returns false when a newer snapshot of the same project stays in place.
 function loadProjectSnapshot(snapshot, filename) {
   const card = createSnapshotCard(snapshot);
   const repo = typeof snapshot.repo === 'string' ? snapshot.repo.trim() : '';
   const key = repo ? 'repo:' + repo.toLowerCase() : 'file:' + filename;
   const previous = loadedSnapshots.get(key);
+  if (previous && isNewerSnapshot(previous.snapshot, snapshot)) {
+    showLoadedSnapshots(previous);
+    snapshotSelect.value = key;
+    snapshotStatus.textContent = 'Overgeslagen: deze momentopname is ouder dan de geladen versie. De nieuwere blijft zichtbaar.';
+    return false;
+  }
   const showingLoadedCards = Array.from(loadedSnapshots.values())
     .some(entry => entry.card.parentElement === snapshotProjects);
   if (!previous) {
@@ -458,6 +474,24 @@ function loadProjectSnapshot(snapshot, filename) {
   snapshotStatus.textContent = 'Statusbestand geladen.';
   snapshotSelect.value = key;
   snapshotChoice.hidden = false;
+  return true;
+}
+
+function showRefreshError(card, reason) {
+  let message = card.querySelector('.snapshot-error');
+  if (!message) {
+    message = card.ownerDocument.createElement('span');
+    message.className = 'snapshot-error';
+    card.querySelector('summary').append(message);
+  }
+  message.textContent = 'Verversen mislukt: ' + reason;
+}
+
+function refreshErrorReason(error) {
+  if (error.name === 'TimeoutError') return 'de publicatie reageerde niet binnen 10 seconden.';
+  if (error.name === 'TypeError') return 'geen verbinding met de publicatie.';
+  if (error.name === 'SyntaxError') return 'de publicatie bevat geen leesbare JSON.';
+  return error.message;
 }
 
 const snapshotRefresh = document.querySelector('#snapshot-refresh');
@@ -470,19 +504,27 @@ snapshotRefresh.addEventListener('click', async () => {
       credentials: 'omit',
       signal: AbortSignal.timeout(10000),
     });
-    if (!response.ok) throw new Error('Publicatie niet beschikbaar');
+    if (!response.ok) throw new Error('de publicatie is niet beschikbaar (HTTP ' + response.status + ').');
     const snapshot = await response.json();
-    if (snapshot?.repo !== '95gmnmg668-creator/CoLaib') throw new Error('Onverwacht project');
-    const previous = loadedSnapshots.get('repo:95gmnmg668-creator/colaib');
-    if (previous && Date.parse(snapshot.observedAt) < Date.parse(previous.snapshot.observedAt)) {
-      throw new Error('Een nieuwere momentopname is al geladen');
+    if (snapshot?.repo !== '95gmnmg668-creator/CoLaib') {
+      throw new Error('de publicatie hoort bij een ander project.');
     }
-    loadProjectSnapshot(snapshot, 'snapshot.json');
-    snapshotStatus.textContent = 'Laatste gepubliceerde CoLaib-momentopname geladen.';
-  } catch {
-    snapshotStatus.textContent = snapshotView.hidden
-      ? 'De gepubliceerde CoLaib-momentopname kon niet worden opgehaald.'
-      : 'Verversen mislukt. De vorige momentopname blijft zichtbaar.';
+    if (loadProjectSnapshot(snapshot, 'snapshot.json')) {
+      snapshotStatus.textContent = 'Laatste gepubliceerde CoLaib-momentopname geladen.';
+    } else {
+      // The publication was reachable, so an earlier refresh error no longer applies.
+      snapshotProjects.querySelector('.snapshot-error')?.remove();
+    }
+  } catch (error) {
+    const reason = refreshErrorReason(error);
+    const previous = loadedSnapshots.get('repo:95gmnmg668-creator/colaib');
+    if (previous) {
+      showRefreshError(previous.card, reason);
+      showLoadedSnapshots(previous);
+      snapshotSelect.value = 'repo:95gmnmg668-creator/colaib';
+    }
+    snapshotStatus.textContent = 'Verversen mislukt: ' + reason
+      + (previous ? ' De vorige momentopname blijft zichtbaar.' : '');
   } finally {
     snapshotRefresh.disabled = false;
   }

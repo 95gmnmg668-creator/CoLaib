@@ -123,6 +123,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.waitForFunction(() => !documentPictureInPicture.window && document.activeElement.id === 'float');
     assert.equal(await page.locator('#cockpit').isVisible(), true);
     assert.match(await page.locator('#float-status').textContent(), /opmaak.*kon niet laden/);
+    assert.equal(await page.locator('#window-controls > #density + #float').count(), 1);
+    assert.equal(await page.locator('#density').isVisible(), true);
     assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
     await page.reload();
     assert.equal(await page.locator('#result-label').textContent(), 'Nieuw resultaat');
@@ -168,6 +170,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await openedSource.close();
     await page.getByRole('button', { name: 'Laad voorbeeldstatus' }).click();
     await page.getByRole('heading', { name: 'voorbeeld/atlas', exact: true }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Projecten', exact: true }).count(), 1);
     const atlas = page.getByRole('heading', { name: 'Atlas', exact: true });
     assert.equal(await atlas.isVisible(), true);
     const statusFile = page.getByLabel('CoLaib-statusbestand (JSON)');
@@ -212,6 +215,19 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     assert.deepEqual(await cards.locator('summary h4').allTextContents(), [snapshot.repo, second.repo]);
     assert.deepEqual(await cards.locator('time').evaluateAll(times => times.map(time => time.dateTime)),
       [snapshot.observedAt, second.observedAt]);
+    // The project name must stay a heading in the accessibility tree, inside a named disclosure.
+    assert.match(await cards.first().ariaSnapshot(), /heading "voorbeeld\/tijdelijke-test" \[level=4\]/);
+    const newerTime = await cards.nth(1).locator('time').getAttribute('datetime');
+    await statusFile.setInputFiles({
+      name: 'older.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ ...second, observedAt: '2026-12-01T09:00:00Z', results: [{ what: 'Verouderd resultaat' }] })),
+    });
+    await page.getByText(/^Overgeslagen: deze momentopname is ouder/).waitFor();
+    assert.equal(await cards.count(), 2);
+    assert.equal(await cards.nth(1).locator('time').getAttribute('datetime'), newerTime);
+    assert.equal(await page.getByText('Verouderd resultaat').count(), 0);
+    assert.equal(await page.getByLabel('Geladen project').inputValue(), 'repo:' + second.repo);
     await cards.first().locator('summary').focus();
     await page.keyboard.press('Enter');
     assert.equal(await cards.first().getAttribute('open'), null);
@@ -255,7 +271,14 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.getByText(/31 minuten oud.*Verouderd/).waitFor();
     publication = null;
     await refresh.click();
-    await page.getByText('Verversen mislukt. De vorige momentopname blijft zichtbaar.').waitFor();
+    await page.getByText('Verversen mislukt: de publicatie is niet beschikbaar (HTTP 503). De vorige momentopname blijft zichtbaar.').waitFor();
+    const refreshError = page.locator('.snapshot-card .snapshot-error');
+    assert.equal(await refreshError.textContent(), 'Verversen mislukt: de publicatie is niet beschikbaar (HTTP 503).');
+    await cards.first().locator('summary').click();
+    assert.equal(await refreshError.isVisible(), true);
+    await cards.first().locator('summary').click();
+    await page.addScriptTag({ content: axe.source });
+    await audit();
     assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), published.observedAt);
     assert.equal(await page.getByRole('heading', { name: published.repo, exact: true }).isVisible(), true);
     publication = { ...published, observedAt: '2026-12-01T10:31:00Z' };
@@ -264,6 +287,36 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     assert.doesNotMatch(await page.locator('.snapshot-age').textContent(), /Verouderd/);
     assert.equal(await cards.count(), 1);
     assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), publication.observedAt);
+    assert.equal(await refreshError.count(), 0);
+    const newest = publication.observedAt;
+    publication = published;
+    await refresh.click();
+    await page.getByText(/^Overgeslagen: deze momentopname is ouder/).waitFor();
+    assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), newest);
+    for (const [respond, reason] of [
+      [route => route.abort('failed'), 'geen verbinding met de publicatie.'],
+      [route => route.fulfill({ body: '<html>', headers: { 'Access-Control-Allow-Origin': '*' } }), 'de publicatie bevat geen leesbare JSON.'],
+      [route => route.fulfill({ json: snapshot, headers: { 'Access-Control-Allow-Origin': '*' } }), 'de publicatie hoort bij een ander project.'],
+    ]) {
+      await page.route(publishedUrl, respond, { times: 1 });
+      await refresh.click();
+      await page.getByText('Verversen mislukt: ' + reason + ' De vorige momentopname blijft zichtbaar.').waitFor();
+      assert.equal(await refreshError.textContent(), 'Verversen mislukt: ' + reason);
+      assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), newest);
+    }
+    // A reachable publication clears the error, even when its older snapshot is skipped.
+    await refresh.click();
+    await page.getByText(/^Overgeslagen: deze momentopname is ouder/).waitFor();
+    assert.equal(await refreshError.count(), 0);
+    assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), newest);
+    // An impossible future time must not lock out every later status.
+    publication = { ...published, observedAt: '2099-01-01T00:00:00Z' };
+    await refresh.click();
+    await page.getByText('Laatste gepubliceerde CoLaib-momentopname geladen.').waitFor();
+    publication = { ...published, observedAt: newest };
+    await refresh.click();
+    await page.waitForFunction(expected =>
+      document.querySelector('.snapshot-time').dateTime === expected, newest);
 
     assert.deepEqual(errors, []);
     for (const [mode, message] of [
