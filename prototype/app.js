@@ -56,11 +56,12 @@ dashboard.addEventListener('click', event => {
   project.querySelector('summary').focus({ preventScroll: true });
 });
 
-// Only a confirmed duration counts. Snapshots do not report when a blocker started, so they never pulse.
+// Only a confirmed duration counts, never the time that passed after the last observation.
+const longBlockMinutes = 30;
 for (const link of dashboard.querySelectorAll('.notice[data-kind="blocker"] .project-link')) {
   const project = dashboard.querySelector(link.getAttribute('href'));
   link.closest('.notice').classList.toggle('long-block',
-    project.dataset.status === 'blocked' && Number(project.dataset.confirmedBlockedMinutes) > 30);
+    project.dataset.status === 'blocked' && Number(project.dataset.confirmedBlockedMinutes) > longBlockMinutes);
 }
 
 const pauseControl = dashboard.querySelector('.pause-pulse input');
@@ -95,9 +96,6 @@ for (const button of dashboard.querySelectorAll('[data-acknowledge]')) {
 
 const atlas = dashboard.querySelector('#atlas');
 const atlasSymbol = atlas.querySelector('.symbol');
-const action = dashboard.querySelector('#action');
-const offlineGo = dashboard.querySelector('#offline-go');
-const offlineDecision = dashboard.querySelector('#offline-decision');
 const offlineStatus = dashboard.querySelector('#offline-status');
 const offlineLastSignal = dashboard.querySelector('#offline-last-signal');
 const offlineSignalTime = offlineLastSignal.querySelector('time');
@@ -127,6 +125,7 @@ for (const button of dashboard.querySelectorAll('[data-queue-project]')) {
 function setAtlasStatus(text, symbol, status = 'running') {
   offlineStatus.textContent = text;
   atlasSymbol.textContent = symbol;
+  atlasSymbol.classList.toggle('action-symbol', status === 'decision');
   atlasSymbol.classList.toggle('blocker-symbol', status === 'blocked');
   atlas.dataset.status = status;
 }
@@ -170,10 +169,9 @@ function scheduleSimulatedDispatch() {
     setAtlasStatus('Taak wacht in gepauzeerde wachtrij (gesimuleerd)', '○');
     return;
   }
-  setAtlasStatus('Offline proef (gesimuleerd)', '○');
+  setAtlasStatus('Wacht op bevestiging (gesimuleerd)', '○');
   offlineDispatchTimer = window.setTimeout(() => {
     offlineDispatchPending = false;
-    setAtlasStatus('Wacht op bevestiging (gesimuleerd)', '○');
     if (offlineScenario === 'uitblijft') {
       window.setTimeout(() => {
         setAtlasStatus('Actuele status onbekend (geen gesimuleerd signaal ontvangen)', '?');
@@ -184,46 +182,261 @@ function scheduleSimulatedDispatch() {
   }, 1200);
 }
 
-// Shows a countdown, then removes the settled action. The decision stays in the project history.
-function dismissSettledAction() {
-  action.classList.add('notice-resolved');
-  const duration = Number(window.getComputedStyle(action).getPropertyValue('--dismiss-delay'));
-  window.setTimeout(async () => {
-    if (action.contains(action.ownerDocument.activeElement)) attentionTitle.focus({ preventScroll: true });
-    action.style.setProperty('--resolved-height', action.getBoundingClientRect().height + 'px');
-    action.classList.add('notice-dismissing');
-    await Promise.allSettled(action.getAnimations().map(animation => animation.finished));
-    action.hidden = true;
-    renderAttentionEmpty();
-    atlas.classList.add('status-updated');
-  }, duration);
+/* Answering an action: approve, choose or send back. The answer leaves after the countdown,
+   so that it can still be undone. */
+
+const attentionList = dashboard.querySelector('#example-attention');
+const pendingDecision = atlas.querySelector('#atlas-pending-decision');
+let questionCount = 0;
+
+function createButton(label, className) {
+  const button = createElement('button', className, label);
+  button.type = 'button';
+  return button;
 }
 
-offlineGo.addEventListener('click', () => {
-  if (offlineGo.hidden) return;
-  offlineGo.hidden = true;
+// Calls onSend when the time is up. Keyboard focus on `undo` or an open picture holds the countdown.
+function startCountdown(row, undo, onSend) {
+  row.classList.add('notice-resolved');
+  let remaining = Number(window.getComputedStyle(row).getPropertyValue('--dismiss-delay'));
+  let last = Date.now();
+  const timer = window.setInterval(() => {
+    const now = Date.now();
+    const held = previewDialog.open || undo.ownerDocument.activeElement === undo;
+    row.classList.toggle('is-held', held);
+    if (!held) remaining -= now - last;
+    last = now;
+    if (remaining > 0) return;
+    stop();
+    onSend();
+  }, 100);
+  function stop() {
+    window.clearInterval(timer);
+    row.classList.remove('is-held');
+  }
+  return () => {
+    stop();
+    row.classList.remove('notice-resolved');
+  };
+}
 
-  action.classList.remove('needs-owner');
-  action.querySelector('.symbol').textContent = '✓';
-  dashboard.querySelector('#atlas-action-kind').textContent = 'Atlas · Afgehandeld';
-  dashboard.querySelector('#atlas-action-title').textContent = 'Indeling goedgekeurd';
-  dashboard.querySelector('#atlas-next-step').hidden = true;
-  offlineDecision.textContent = atlasQueueButton.hasAttribute('data-paused')
-    ? 'Akkoord gegeven. In deze proef start Codex zodra je de wachtrij hervat.'
-    : 'Akkoord gegeven. In deze proef gaat Codex nu verder.';
-  offlineDecision.focus({ preventScroll: true });
+async function removeSettled(row) {
+  if (row.contains(row.ownerDocument.activeElement)) attentionTitle.focus({ preventScroll: true });
+  row.style.setProperty('--resolved-height', row.getBoundingClientRect().height + 'px');
+  row.classList.add('notice-dismissing');
+  await Promise.allSettled(row.getAnimations().map(animation => animation.finished));
+  row.remove();
+  renderAttentionEmpty();
+  atlas.classList.add('status-updated');
+}
 
-  const decision = dashboard.querySelector('#atlas-pending-decision');
-  decision.querySelector('strong').textContent = 'Akkoord gegeven';
-  decision.lastChild.textContent = ' · De voorgestelde indeling is bevestigd.';
-  atlasSymbol.classList.remove('action-symbol');
+function createPreview({ src, alt }) {
+  const image = createElement('img', 'preview');
+  image.src = src;
+  image.alt = alt;
+  image.width = 320;
+  image.height = 200;
+  return image;
+}
 
-  offlineDispatchPending = true;
-  scheduleSimulatedDispatch();
-  selectedStatuses.add('running');
-  renderFilters();
-  dismissSettledAction();
+// Pictures open in an overlay, so the overview behind it does not move.
+const previewDialog = dashboard.querySelector('#preview-dialog');
+
+function openPreviews(title, pictures) {
+  previewDialog.querySelector('#preview-title').textContent = title;
+  previewDialog.querySelector('#preview-pictures').replaceChildren(...pictures.map(({ label, preview }) =>
+    createElement('figure', '', ...(label ? [createElement('figcaption', '', label)] : []), createPreview(preview))));
+  previewDialog.showModal();
+}
+
+previewDialog.querySelector('#preview-close').addEventListener('click', () => previewDialog.close());
+// Only the backdrop reports the dialog itself as the clicked element.
+previewDialog.addEventListener('click', event => {
+  if (event.target === previewDialog) previewDialog.close();
 });
+
+// question: { kind, title, next, preview?, options? }. A preview shows what the decision is about. onAnswer receives { decision, option, text } once it is sent.
+function askOwner(question, onAnswer) {
+  const id = 'question-' + (questionCount += 1);
+  atlas.classList.remove('status-updated');
+  const symbol = createSymbol('!');
+  const kind = createElement('p', 'kind', 'Atlas · ' + question.kind);
+  const title = createElement('h3', '', question.title);
+  title.id = id + '-title';
+  const next = createElement('p', 'detail next-step', question.next);
+  next.id = id + '-next';
+  const go = createButton('Go', 'continue-action');
+  go.setAttribute('aria-describedby', next.id);
+  const decline = createButton(question.options ? 'Geen van deze' : 'Niet akkoord', 'decline-action');
+  const buttons = createElement('div', 'answer-buttons', go, decline);
+
+  const options = createElement('div', 'answer-options');
+  options.setAttribute('role', 'radiogroup');
+  options.setAttribute('aria-labelledby', title.id);
+  let chosen = null;
+  for (const option of question.options ?? []) {
+    const input = createElement('input');
+    input.type = 'radio';
+    input.name = id;
+    input.addEventListener('change', () => {
+      chosen = option;
+      go.disabled = false;
+    });
+    const text = createElement('span', '', option.label);
+    if (option.advice) text.append(createElement('span', 'detail', 'Advies: ' + option.advice));
+    if (option.preview) text.append(createPreview(option.preview));
+    options.append(createElement('label', '', input, text));
+  }
+  options.hidden = !question.options;
+  // The advice is visible but never chosen in advance.
+  go.disabled = Boolean(question.options);
+
+  const pictures = question.preview ? [{ preview: question.preview }]
+    : (question.options ?? []).filter(option => option.preview);
+  options.classList.toggle('has-previews', Boolean(question.options && pictures.length));
+  const enlarge = createButton('Groter bekijken', 'preview-toggle');
+  enlarge.setAttribute('aria-haspopup', 'dialog');
+  enlarge.hidden = !pictures.length;
+  enlarge.addEventListener('click', () => openPreviews(question.title, pictures));
+  const preview = createElement('div', '', ...(question.preview ? [createPreview(question.preview)] : []));
+  preview.hidden = !question.preview;
+  // Clicking the picture is a shortcut; the button does the same for keyboard and screen reader.
+  preview.addEventListener('click', () => enlarge.click());
+
+  const field = createElement('textarea');
+  field.id = id + '-reason';
+  field.rows = 2;
+  const label = createElement('label', 'detail', 'Wat moet er anders?');
+  label.htmlFor = field.id;
+  const error = createElement('p', 'detail answer-error');
+  error.id = id + '-error';
+  error.setAttribute('role', 'alert');
+  const send = createButton('Stuur terug', 'decline-action');
+  const cancel = createButton('Annuleer', 'decline-action');
+  const form = createElement('div', 'answer-form', label, field, error,
+    createElement('div', 'answer-buttons', send, cancel));
+  form.hidden = true;
+
+  const announcement = createElement('p', 'sr-only');
+  announcement.setAttribute('role', 'status');
+  const row = createElement('article', 'notice needs-owner', symbol,
+    createElement('div', '', kind, title, next, preview, options, enlarge, buttons, form, announcement));
+  let settled = false;
+
+  function closeForm() {
+    if (settled) return;
+    form.hidden = true;
+    buttons.hidden = false;
+    decline.focus();
+  }
+  decline.addEventListener('click', () => {
+    form.hidden = false;
+    buttons.hidden = true;
+    field.focus();
+  });
+  cancel.addEventListener('click', closeForm);
+  form.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeForm();
+  });
+  field.addEventListener('input', () => {
+    error.textContent = '';
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+  });
+
+  // The question stays in place while the answer can be undone: the used button stays pressed and
+  // the button next to it becomes "Ongedaan maken", so nothing moves and a double click is harmless.
+  function settle(answer, view, pressed, other) {
+    settled = true;
+    row.classList.remove('needs-owner');
+    symbol.textContent = view.symbol;
+    kind.textContent = 'Atlas · ' + view.kind;
+    announcement.textContent = view.announce + '. Dit wordt zo verstuurd. Je kunt het nog ongedaan maken.';
+    pressed.setAttribute('aria-disabled', 'true');
+    pressed.classList.add('is-pressed');
+    field.readOnly = true;
+    options.inert = true;
+    const undo = createButton('Ongedaan maken', 'decline-action');
+    other.replaceWith(undo);
+
+    const cancelCountdown = startCountdown(row, undo, () => {
+      removeSettled(row);
+      onAnswer(answer);
+    });
+    undo.addEventListener('click', () => {
+      cancelCountdown();
+      settled = false;
+      row.classList.add('needs-owner');
+      symbol.textContent = '!';
+      kind.textContent = 'Atlas · ' + question.kind;
+      announcement.textContent = 'Ongedaan gemaakt. Er is niets verstuurd.';
+      pressed.removeAttribute('aria-disabled');
+      pressed.classList.remove('is-pressed');
+      field.readOnly = false;
+      options.inert = false;
+      undo.replaceWith(other);
+      pressed.focus();
+    });
+  }
+
+  go.addEventListener('click', () => {
+    if (settled) return;
+    if (chosen) settle({ decision: 'choose', option: chosen }, {
+      symbol: '✓', kind: 'Keuze gemaakt', announce: 'Gekozen: ' + chosen.label,
+    }, go, decline);
+    else settle({ decision: 'approve' }, { symbol: '✓', kind: 'Akkoord gegeven', announce: 'Akkoord gegeven' }, go, decline);
+  });
+
+  send.addEventListener('click', () => {
+    if (settled) return;
+    const text = field.value.trim();
+    if (!text) {
+      error.textContent = 'Schrijf kort wat er anders moet. Zonder toelichting moet de agent raden.';
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', error.id);
+      field.focus();
+      return;
+    }
+    settle({ decision: 'decline', text }, { symbol: '↩', kind: 'Teruggestuurd', announce: 'Teruggestuurd' }, send, cancel);
+  });
+
+  attentionList.prepend(row);
+  renderAttentionEmpty();
+}
+
+function recordDecision(label, text) {
+  pendingDecision.replaceChildren(createElement('strong', '', label), ' · ' + text);
+}
+
+const atlasPreviews = {
+  compact: { src: 'atlas-compact.svg', alt: 'Zoekscherm met vijf diensten onder elkaar in smalle rijen.' },
+  wide: { src: 'atlas-ruim.svg', alt: 'Zoekscherm met twee grote kaarten naast elkaar, elk met beeld en aanmeldknop.' },
+};
+
+function handleAtlasAnswer({ decision, option, text }) {
+  selectedStatuses.add('running');
+  if (decision === 'decline') {
+    recordDecision('Teruggestuurd', text);
+    setAtlasStatus('Wacht op nieuw voorstel (gesimuleerd)', '○');
+    window.setTimeout(() => {
+      recordDecision('Actie nodig', 'Geef akkoord op het aangepaste voorstel.');
+      setAtlasStatus('Wacht op jouw besluit', '!', 'decision');
+      renderFilters();
+      askOwner({
+        kind: 'Aangepast voorstel (gesimuleerd)',
+        title: 'Geef akkoord op het aangepaste voorstel',
+        next: 'Aangepast op jouw toelichting: ' + text,
+        preview: atlasPreviews.wide,
+      }, handleAtlasAnswer);
+    }, 4000);
+  } else {
+    if (option) recordDecision('Gekozen', option.label);
+    else recordDecision('Akkoord gegeven', 'De voorgestelde indeling is bevestigd.');
+    offlineDispatchPending = true;
+    scheduleSimulatedDispatch();
+  }
+  renderFilters();
+}
 
 /* Floating window: moves the whole dashboard, so state and focus stay intact. */
 
@@ -231,6 +444,8 @@ let floating = null;
 let opening = false;
 
 function returnToMainWindow() {
+  // A modal overlay does not survive a move to another window.
+  previewDialog.close();
   home.prepend(dashboard);
   floatHome.hidden = true;
   floating = null;
@@ -422,7 +637,21 @@ function createEvent(key, label, field, item) {
   return row;
 }
 
-function createNotice(item, projectId, isAction) {
+// Whole minutes between the reported start and the snapshot, or null when that is not known.
+function confirmedBlockedMinutes(item, snapshot) {
+  const minutes = Math.floor((Date.parse(snapshot.observedAt) - Date.parse(item.since ?? '')) / 60000);
+  return minutes >= 0 ? minutes : null;
+}
+
+function formatMinutes(minutes) {
+  if (minutes < 60) return minutes + ' min';
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + ' uur';
+  const days = Math.floor(hours / 24);
+  return days + (days === 1 ? ' dag' : ' dagen');
+}
+
+function createNotice(item, projectId, isAction, blockedMinutes = null) {
   const text = createElement('div', '',
     createElement('p', 'kind', createElement('span', 'project-name'), ' · ' + (isAction ? 'Actie nodig' : 'Geblokkeerd')),
     createElement('h3', '', item.what));
@@ -434,6 +663,7 @@ function createNotice(item, projectId, isAction) {
   const notice = createElement('article', 'notice', createSymbol(isAction ? '!' : 'Ⅱ'), text, link);
   if (isAction) notice.classList.add('needs-owner');
   else notice.dataset.kind = 'blocker';
+  notice.classList.toggle('long-block', blockedMinutes > longBlockMinutes);
   return notice;
 }
 
@@ -452,6 +682,11 @@ function createSnapshotEntry(snapshot) {
     star.setAttribute('aria-hidden', 'true');
     status.append(createElement('span', 'project-signal new-result', star,
       snapshot.results.length === 1 ? ' Nieuw resultaat' : ' ' + snapshot.results.length + ' nieuwe resultaten'));
+  }
+  const longest = Math.max(-1, ...snapshot.blockers.map(item => confirmedBlockedMinutes(item, snapshot) ?? -1));
+  if (longest >= 0) {
+    status.append(createElement('span', 'project-signal project-age',
+      'Langste blokkade: ' + formatMinutes(longest) + ' bij deze momentopname'));
   }
   const time = createElement('time', 'snapshot-time', new Date(snapshot.observedAt).toLocaleString('nl-NL'));
   time.dateTime = snapshot.observedAt;
@@ -475,7 +710,7 @@ function createSnapshotEntry(snapshot) {
     snapshot,
     card,
     actions: snapshot.humanActions.map(item => createNotice(item, card.id, true)),
-    blockers: snapshot.blockers.map(item => createNotice(item, card.id, false)),
+    blockers: snapshot.blockers.map(item => createNotice(item, card.id, false, confirmedBlockedMinutes(item, snapshot))),
   };
 }
 
@@ -640,4 +875,17 @@ snapshotRefresh.addEventListener('click', async () => {
 
 renderFilters();
 filters.hidden = false;
-offlineGo.hidden = false;
+askOwner(new URLSearchParams(window.location.search).get('voorbeeld') === 'keuze' ? {
+  kind: 'Keuze nodig',
+  title: 'Kies de indeling van het zoekscherm',
+  next: 'Daarna kan Codex het zoekscherm uitwerken.',
+  options: [
+    { id: 'compact', label: 'Compacte indeling', advice: 'je ziet meer diensten tegelijk.', preview: atlasPreviews.compact },
+    { id: 'wide', label: 'Ruime indeling', preview: atlasPreviews.wide },
+  ],
+} : {
+  kind: 'Besluit nodig',
+  title: 'Geef akkoord op de voorgestelde indeling',
+  next: 'Daarna kan Codex het zoekscherm uitwerken.',
+  preview: atlasPreviews.compact,
+}, handleAtlasAnswer);

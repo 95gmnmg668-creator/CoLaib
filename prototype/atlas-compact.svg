@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-labelledby="t"><title id="t">Compacte indeling: vijf diensten onder elkaar in smalle rijen</title>
+<rect width="320" height="200" fill="#f4f5f6"/>
+<g font-family="system-ui, sans-serif" fill="#23262a">
+<text x="14" y="22" font-size="12" font-weight="700">Zoek een dienst</text>
+<rect x="14" y="30" width="292" height="22" rx="6" fill="#fff" stroke="#8b939b"/>
+<circle cx="26" cy="41" r="4" fill="none" stroke="#52575e" stroke-width="1.5"/><path d="m29 44 3 3" stroke="#52575e" stroke-width="1.5"/>
+<text x="38" y="45" font-size="9" fill="#52575e">Bijvoorbeeld: zaterdag, buurthuis</text>
+<rect x="14" y="60" width="292" height="23" rx="5" fill="#fff" stroke="#cfd3d7"/><text x="22" y="75" font-size="9.5" font-weight="700">Koffie schenken</text><text x="130" y="75" font-size="9">za 10:00</text><text x="190" y="75" font-size="9" fill="#52575e">Buurthuis Noord</text><path d="m292 68 4 4-4 4" fill="none" stroke="#52575e" stroke-width="1.5"/>
+<rect x="14" y="87" width="292" height="23" rx="5" fill="#fff" stroke="#cfd3d7"/><text x="22" y="102" font-size="9.5" font-weight="700">Wandelmaatje</text><text x="130" y="102" font-size="9">za 13:30</text><text x="190" y="102" font-size="9" fill="#52575e">Park Oost</text><path d="m292 95 4 4-4 4" fill="none" stroke="#52575e" stroke-width="1.5"/>
+<rect x="14" y="114" width="292" height="23" rx="5" fill="#fff" stroke="#cfd3d7"/><text x="22" y="129" font-size="9.5" font-weight="700">Taalhulp</text><text x="130" y="129" font-size="9">zo 11:00</text><text x="190" y="129" font-size="9" fill="#52575e">Bibliotheek</text><path d="m292 122 4 4-4 4" fill="none" stroke="#52575e" stroke-width="1.5"/>
+<rect x="14" y="141" width="292" height="23" rx="5" fill="#fff" stroke="#cfd3d7"/><text x="22" y="156" font-size="9.5" font-weight="700">Maaltijd bezorgen</text><text x="130" y="156" font-size="9">ma 17:00</text><text x="190" y="156" font-size="9" fill="#52575e">Centrum</text><path d="m292 149 4 4-4 4" fill="none" stroke="#52575e" stroke-width="1.5"/>
+<rect x="14" y="168" width="292" height="23" rx="5" fill="#fff" stroke="#cfd3d7"/><text x="22" y="183" font-size="9.5" font-weight="700">Klussen</text><text x="130" y="183" font-size="9">di 09:30</text><text x="190" y="183" font-size="9" fill="#52575e">Speeltuin</text><path d="m292 176 4 4-4 4" fill="none" stroke="#52575e" stroke-width="1.5"/>
+
+</g></svg>

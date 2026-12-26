@@ -19,7 +19,7 @@ Changes to the design need the owner's approval.
 | Alignment, typography and spacing | Different | Restored |
 
 The start, expanded and compact states are pixel-identical to the reference in Chromium at 1000 and
-380 pixels wide, leaving out the added controls listed below.
+380 pixels wide, leaving out the added controls, "Niet akkoord" and the picture of the proposal.
 
 ## Technical functions that stay
 
@@ -33,10 +33,28 @@ Controls without a place in the design are kept out of the overview: "Markeer re
 "Wachtrij pauzeren" and the source file are inside an opened project; loading status is a closed panel
 below the projects.
 
-## Differences for the owner to decide
+## Decisions by the owner, 26 December 2026
 
-1. **Status after Go.** The design says "Codex werkt de indeling uit" at once. The app first shows that it waits for confirmation, then the same text with "(gesimuleerd)" and the time of the signal. Showing it at once would claim a start without evidence (AD-6).
-2. **Go or a choice.** The design approves one proposed layout. The previous prototype asked for a choice between two. The design was followed, so the choice form is gone.
-3. **Pulse with real data.** Snapshots do not say when a blocker started. Real blockers therefore do not pulse until the protocol reports it.
+1. **Status after Go.** The design says "Codex werkt de indeling uit" at once. The app waits for confirmation first and marks the simulated status as such.
+2. **Answering an action.** What the agent asks decides what the owner sees:
+
+   | The agent asks for | The owner sees |
+   | --- | --- |
+   | Approval of one proposal | Go and "Niet akkoord" |
+   | A choice between 2 to 4 short options | The options, Go and "Geen van deze" |
+   | Something outside CoLaib, or it does not say | Only the link to the project and its source |
+
+   - Sending back needs a short explanation. The adjusted proposal returns as a new action that shows it.
+   - Advice is visible but never chosen in advance. There is no "later" button: an unanswered action stays.
+   - The question stays in place after an answer. The used button stays pressed and only the button next to it changes, so nothing moves until the answer is sent. This replaces the changed title in the original design.
+   - Every answer can be undone during the countdown and is sent after it. Keyboard focus on "Ongedaan maken" holds the countdown.
+   - A visual proposal shows its picture above Go, so the owner sees it before answering. "Groter bekijken" opens it in an overlay, so the overview does not move; an open overlay holds the countdown. With a choice the pictures stand side by side, also in the overlay when it is wide enough.
+   - A choice that needs long text belongs at the source, not in this window.
+   - Real projects do not show pictures yet; they link to the source. Which images may be loaded, and from where, needs a separate security decision.
+3. **Pulse with real data.** A blocker pulses when the snapshot itself confirms that it lasts longer than 30 minutes (`since`). Time that passes after the snapshot does not count.
+
+Answers are simulated. Real projects show no Go until CoLaib can prove that an answer comes from the owner (AD-9).
+
+To see the scenarios, add `?voorbeeld=keuze` to the prototype address for a choice.
 
 Small addition: the title may break in a narrow window with text at 200%. In the design it ran off the page (WCAG 1.4.4 and 1.4.10).

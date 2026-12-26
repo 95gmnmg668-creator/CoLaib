@@ -327,3 +327,55 @@ a:link, a:visited { color: inherit; }
 
 /* Keeps enlarged text inside a narrow window (WCAG 1.4.4 and 1.4.10). */
 h1 { overflow-wrap: anywhere; }
+
+/* Answering an action. "Go" keeps the look of the original design. */
+.answer-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 4px; }
+.answer-buttons button { margin: 0; padding: 3px 10px; font-size: .83rem; }
+.answer-buttons button:disabled { border-color: #52575e; color: #a0a8b0; cursor: default; }
+.answer-options { display: grid; gap: 2px; margin-top: 6px; font-size: .85rem; }
+.answer-options label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; padding: 4px 0; cursor: pointer; }
+.answer-options input { width: 1rem; height: 1rem; margin: 3px 0 0; accent-color: #c6ff59; }
+.answer-options .detail { display: block; }
+.answer-form { margin-top: 8px; }
+.answer-form textarea { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; font: inherit; font-size: .85rem; color: inherit; background: #23262a; border: 1px solid #8b939b; border-radius: 7px; resize: vertical; }
+.answer-form .answer-error { color: #ffc97a; }
+.answer-error:empty { display: none; }
+.answer-buttons .is-pressed { background: #c6ff59; border-color: #c6ff59; color: #141619; cursor: default; }
+/* The countdown sits on top of the row, so that the text next to it never wraps differently. */
+.notice { position: relative; }
+.notice-resolved:not([hidden])::after { position: absolute; grid-area: auto; inset-block-start: 11px; inset-inline-end: 14px; }
+.is-compact .notice-resolved:not([hidden])::after { inset-block-start: 1px; inset-inline-end: 6px; }
+.notice-resolved.is-held::after { animation-play-state: paused !important; }
+.is-compact .answer-buttons, .is-compact .answer-options { margin-top: 4px; }
+.is-compact .answer-buttons button { margin: 0; min-height: 26px; }
+
+/* Shows what a visual decision is about, before the answer. */
+.preview { display: block; width: 100%; height: auto; border-radius: 6px; }
+.notice > div > div > .preview { max-width: 176px; margin-top: 8px; cursor: zoom-in; }
+.answer-options.has-previews { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; max-width: 420px; }
+/* Name, picture and advice share rows, so that the pictures line up for comparison. */
+.has-previews label { grid-row: span 3; grid-template-rows: subgrid; row-gap: 2px; }
+.has-previews label > span { display: contents; }
+.has-previews .detail { grid-area: 3 / 1 / auto / -1; }
+.has-previews .preview { grid-area: 2 / 1 / auto / -1; }
+.has-previews label:has(input:checked) .preview { outline: 2px solid #c6ff59; outline-offset: 2px; }
+.preview-toggle { min-height: 26px; padding: 2px 0; margin-top: 4px; background: none; border: 0; color: #d3d8dd; font-size: .78rem; text-decoration: underline; }
+.dossier img { display: block; width: 100%; height: auto; margin-block: 10px 28px; border-radius: 10px; }
+
+#preview-dialog {
+  width: min(100% - 16px, 1100px);
+  max-width: none;
+  max-height: calc(100% - 16px);
+  padding: 14px;
+  color: inherit;
+  background: #191b1e;
+  border: 1px solid #52575e;
+  border-radius: 14px;
+}
+#preview-dialog::backdrop { background: rgb(0 0 0 / 70%); }
+#preview-dialog header { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 12px; }
+#preview-dialog h2 { margin: 0; font-size: 1rem; line-height: 1.35; overflow-wrap: anywhere; }
+#preview-dialog button { flex: none; padding: 3px 10px; font-size: .83rem; }
+#preview-pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+#preview-pictures figure { margin: 0; }
+#preview-pictures figcaption { margin-bottom: 6px; font-size: .88rem; }

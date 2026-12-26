@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-labelledby="t"><title id="t">Ruime indeling: twee grote kaarten naast elkaar met beeld en aanmeldknop</title>
+<rect width="320" height="200" fill="#f4f5f6"/>
+<g font-family="system-ui, sans-serif" fill="#23262a">
+<text x="14" y="22" font-size="12" font-weight="700">Zoek een dienst</text>
+<rect x="14" y="30" width="292" height="22" rx="6" fill="#fff" stroke="#8b939b"/>
+<circle cx="26" cy="41" r="4" fill="none" stroke="#52575e" stroke-width="1.5"/><path d="m29 44 3 3" stroke="#52575e" stroke-width="1.5"/>
+<text x="38" y="45" font-size="9" fill="#52575e">Bijvoorbeeld: zaterdag, buurthuis</text>
+<rect x="14" y="60" width="143" height="130" rx="8" fill="#fff" stroke="#cfd3d7"/><path d="M14 68a8 8 0 0 1 8-8h127a8 8 0 0 1 8 8v50h-143z" fill="#bcd8e6"/><circle cx="85" cy="89" r="15" fill="#fff" fill-opacity=".7"/><text x="24" y="135" font-size="11" font-weight="700">Koffie schenken</text><text x="24" y="150" font-size="9">za 10:00</text><text x="24" y="163" font-size="9" fill="#52575e">Buurthuis Noord</text><rect x="24" y="170" width="62" height="14" rx="4" fill="#23262a"/><text x="32" y="180" font-size="8" fill="#fff">Aanmelden</text>
+<rect x="163" y="60" width="143" height="130" rx="8" fill="#fff" stroke="#cfd3d7"/><path d="M163 68a8 8 0 0 1 8-8h127a8 8 0 0 1 8 8v50h-143z" fill="#cbe0bd"/><circle cx="234" cy="89" r="15" fill="#fff" fill-opacity=".7"/><text x="173" y="135" font-size="11" font-weight="700">Wandelmaatje</text><text x="173" y="150" font-size="9">za 13:30</text><text x="173" y="163" font-size="9" fill="#52575e">Park Oost</text><rect x="173" y="170" width="62" height="14" rx="4" fill="#23262a"/><text x="181" y="180" font-size="8" fill="#fff">Aanmelden</text>
+
+</g></svg>

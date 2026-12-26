@@ -31,17 +31,7 @@
         <h2 id="attention-title" tabindex="-1">Jouw aandacht</h2>
         <label class="pause-pulse" title="Puls pauzeren"><input type="checkbox" class="sr-only" aria-label="Puls pauzeren"><span aria-hidden="true"></span></label>
       </header>
-      <div data-example-content>
-        <article class="notice needs-owner" id="action">
-          <span class="symbol" aria-hidden="true">!</span>
-          <div>
-            <p class="kind" id="atlas-action-kind">Atlas · Besluit nodig</p>
-            <h3 id="atlas-action-title">Geef akkoord op de voorgestelde indeling</h3>
-            <p class="detail next-step" id="atlas-next-step">Daarna kan Codex het zoekscherm uitwerken.</p>
-            <button type="button" class="continue-action" id="offline-go" aria-describedby="atlas-next-step" hidden>Go</button>
-            <p class="detail" id="offline-decision" tabindex="-1"></p>
-          </div>
-        </article>
+      <div id="example-attention" data-example-content>
         <article class="notice" id="blocker" data-kind="blocker">
           <span class="symbol" aria-hidden="true">Ⅱ</span>
           <div><p class="kind">Nova · Geblokkeerd</p><h3>Bevestig toegang tot de testomgeving</h3></div>
@@ -134,6 +124,13 @@
         <p id="snapshot-status" role="status"></p>
       </div>
     </details>
+    <dialog id="preview-dialog" aria-labelledby="preview-title">
+      <header>
+        <h2 id="preview-title"></h2>
+        <button type="button" id="preview-close">Sluiten</button>
+      </header>
+      <div id="preview-pictures"></div>
+    </dialog>
   </main>
   <main class="project-dashboard" id="float-home" hidden>
     <p>CoLaib staat in het kleine venster.</p>
