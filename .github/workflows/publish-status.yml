@@ -44,9 +44,9 @@ jobs:
           node poc/agent-bridge/src/cli.js snapshot --repo 95gmnmg668-creator/CoLaib --status-issue 1 |
             jq -e '{
               repo, observedAt, live, openPulls,
-              humanActions: [.humanActions[] | {what, why, where, next, source: {url: .source.url}}],
+              humanActions: [.humanActions[] | {id, what, why, where, next, response, source: {url: .source.url}}],
               results: [.results[] | {what, source: {url: .source.url}}],
-              blockers: [.blockers[] | {what, source: {url: .source.url}}],
+              blockers: [.blockers[] | {what, since, source: {url: .source.url}}],
               executions: [.executions[] | {agent, state, source: {url: .source.url}}]
             }' > published-status/snapshot.json
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4

@@ -151,6 +151,7 @@ test('a failed review is a blocker and its findings flags are not a judgement', 
   const blocker = reviewResult(pr, execution);
   assert.equal(blocker.kind, 'blocker');
   assert.match(blocker.what, /failed; the current head is not reviewed/);
+  assert.equal(blocker.since, '2026-12-01T10:00:07Z');
 });
 
 test('a Codex usage limit is named as the cause, with or without a failed summary', () => {

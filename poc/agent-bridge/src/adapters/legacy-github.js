@@ -153,6 +153,7 @@ export function reviewResult(pr, execution, labels = DEFAULT_LABELS) {
       what: execution.reason === 'usage_limit'
         ? `Review of #${pr.number} did not run: Codex usage limit reached`
         : `Review of #${pr.number} failed; the current head is not reviewed`,
+      ...(execution.source.updatedAt ? { since: execution.source.updatedAt } : {}),
       derived: true,
       related: [execution.id],
       source: execution.source,
