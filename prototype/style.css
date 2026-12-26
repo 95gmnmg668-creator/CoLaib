@@ -327,3 +327,20 @@ a:link, a:visited { color: inherit; }
 
 /* Keeps enlarged text inside a narrow window (WCAG 1.4.4 and 1.4.10). */
 h1 { overflow-wrap: anywhere; }
+
+/* Answering an action. "Go" keeps the look of the original design. */
+.answer-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 4px; }
+.answer-buttons button { margin: 0; padding: 3px 10px; font-size: .83rem; }
+.answer-buttons button:disabled { border-color: #52575e; color: #a0a8b0; cursor: default; }
+.answer-options { display: grid; gap: 2px; margin-top: 6px; font-size: .85rem; }
+.answer-options label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; padding: 4px 0; cursor: pointer; }
+.answer-options input { width: 1rem; height: 1rem; margin: 3px 0 0; accent-color: #c6ff59; }
+.answer-options .detail { display: block; }
+.answer-form { margin-top: 8px; }
+.answer-form textarea { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; font: inherit; font-size: .85rem; color: inherit; background: #23262a; border: 1px solid #8b939b; border-radius: 7px; resize: vertical; }
+.answer-form .answer-error { color: #ffc97a; }
+.answer-error:empty { display: none; }
+.answer-feedback { overflow-wrap: anywhere; }
+.notice-resolved.is-held::after { animation-play-state: paused !important; }
+.is-compact .answer-options { margin-top: 4px; }
+.is-compact .answer-buttons button { margin: 0; min-height: 26px; }

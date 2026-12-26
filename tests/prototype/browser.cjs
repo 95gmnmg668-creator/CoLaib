@@ -122,7 +122,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     });
     // Seeing a result is not approval: the action stays open.
     assert.equal(await page.evaluate(() =>
-      documentPictureInPicture.window.document.querySelector('#action').classList.contains('needs-owner')), true);
+      documentPictureInPicture.window.document.querySelectorAll('.notice.needs-owner').length), 1);
     const returned = () => page.waitForFunction(() =>
       document.activeElement.id === 'float' && !!document.querySelector('#cockpit')
       && !document.querySelector('#cockpit').classList.contains('is-floating'));
@@ -186,7 +186,10 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.locator('#float').focus();
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
-    assert.equal(await focusedId(), 'offline-go');
+    const focusedText = () => page.evaluate(() => document.activeElement.textContent);
+    assert.equal(await focusedText(), 'Go');
+    await page.keyboard.press('Tab');
+    assert.equal(await focusedText(), 'Niet akkoord');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'project-link');
     await page.keyboard.press('Tab');
@@ -436,6 +439,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       const limit = demo.locator('#offline-limit');
       assert.equal(await limit.isVisible(), false);
       await demo.getByRole('button', { name: 'Go', exact: true }).click();
+      await demo.clock.runFor(6000);
       await demo.clock.runFor(1200);
       assert.equal(await demo.locator('#offline-status').textContent(), 'Wacht op bevestiging (gesimuleerd)');
       assert.equal(await limit.isVisible(), false);
@@ -454,8 +458,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       } else {
         assert.equal(await recovery.locator('time').getAttribute('datetime'), null);
       }
-      // The long wait also settles the action; judge the page after its fade-out.
-      if (withRecovery) await demo.locator('#action').waitFor({ state: 'hidden' });
+      // Judge the page after the settled action has faded out.
+      await demo.locator('.notice-resolved').waitFor({ state: 'hidden' });
       await demo.addScriptTag({ content: axe.source });
       const violations = await demo.evaluate(async () => (await axe.run({
         runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -470,16 +474,38 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       if (missing) url.searchParams.set('offline-signaal', 'uitblijft');
       await demo.goto(url.href);
       const go = demo.getByRole('button', { name: 'Go', exact: true });
-      assert.match(await demo.locator('#action').textContent(), /Daarna kan Codex het zoekscherm uitwerken/);
+      const row = demo.locator('#example-attention .notice').first();
+      assert.match(await row.textContent(), /Daarna kan Codex het zoekscherm uitwerken/);
       await go.focus();
       await demo.keyboard.press('Enter');
       assert.equal(await go.isVisible(), false);
-      assert.equal(await demo.locator('#atlas-action-kind').textContent(), 'Atlas · Afgehandeld');
-      assert.equal(await demo.evaluate(() => document.activeElement.id), 'offline-decision');
-      assert.match(await demo.locator('#offline-decision').textContent(), /^Akkoord gegeven\. In deze proef/);
-      assert.equal(await demo.locator('#atlas-pending-decision').textContent(),
-        'Akkoord gegeven · De voorgestelde indeling is bevestigd.');
+      assert.equal(await row.locator('.kind').textContent(), 'Atlas · Afgehandeld');
+      assert.match(await demo.evaluate(() => document.activeElement.textContent), /^Akkoord gegeven\. In deze proef/);
+      // Nothing is sent or recorded while the answer can still be undone.
+      const decision = demo.locator('#atlas-pending-decision');
+      await demo.clock.runFor(5000);
+      assert.match(await decision.textContent(), /^Actie nodig/);
+      assert.equal(await demo.locator('#offline-status').textContent(), 'Jouw antwoord wordt verstuurd (gesimuleerd)');
+      await demo.getByRole('button', { name: 'Ongedaan maken' }).click();
+      assert.equal(await row.evaluate(notice => notice.classList.contains('needs-owner')), true);
+      assert.equal(await demo.evaluate(() => document.activeElement.textContent), 'Go');
+      await demo.clock.runFor(10000);
+      assert.equal(await demo.locator('#offline-status').textContent(), 'Wacht op jouw besluit');
+      await demo.keyboard.press('Enter');
+      // Keyboard focus on undo holds the countdown.
+      await demo.keyboard.press('Tab');
+      assert.equal(await demo.evaluate(() => document.activeElement.textContent), 'Ongedaan maken');
+      await demo.clock.runFor(20000);
+      assert.match(await decision.textContent(), /^Actie nodig/);
+      await demo.keyboard.press('Shift+Tab');
+      await demo.locator('.answer-feedback').first().focus();
+      await demo.clock.runFor(6200);
+      assert.equal(await decision.textContent(), 'Akkoord gegeven · De voorgestelde indeling is bevestigd.');
       assert.notEqual(await demo.locator('#atlas .symbol').textContent(), '▶', 'no start before a signal');
+      await demo.locator('.notice-resolved').waitFor({ state: 'hidden' });
+      assert.equal(await demo.locator('#atlas').evaluate(project => project.classList.contains('status-updated')), true);
+      assert.equal(await demo.evaluate(() => document.activeElement.id), 'attention-title');
+      assert.equal(await demo.locator('#blocker').isVisible(), true);
       assert.equal(await demo.locator('#offline-status').textContent(), 'Offline proef (gesimuleerd)');
       assert.equal(await demo.locator('#offline-last-signal').isVisible(), false);
       await demo.clock.fastForward(1250);
@@ -498,16 +524,6 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
         await demo.evaluate(() => documentPictureInPicture.window.close());
         await demo.locator('#offline-status').waitFor();
       }
-      // The settled action counts down, leaves the panel and highlights the project.
-      const settled = demo.locator('#action');
-      assert.equal(await settled.evaluate(row => row.classList.contains('notice-resolved')), true);
-      assert.equal(await settled.isVisible(), true);
-      if (missing) await demo.locator('#offline-decision').focus();
-      await demo.clock.runFor(missing ? 4800 : 2950);
-      await settled.waitFor({ state: 'hidden' });
-      assert.equal(await demo.locator('#atlas').evaluate(project => project.classList.contains('status-updated')), true);
-      if (missing) assert.equal(await demo.evaluate(() => document.activeElement.id), 'attention-title');
-      assert.equal(await demo.locator('#blocker').isVisible(), true);
       await demo.clock.fastForward(12100);
       assert.match(await demo.locator('#offline-status').textContent(), /^Actuele status onbekend/);
       assert.equal(await demo.locator('#offline-limit').isVisible(), false);
@@ -515,6 +531,81 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.ok(await demo.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await demo.close();
     }
+    // Sending back needs an explanation; the adjusted proposal returns with it, as plain text.
+    const sendBack = await browser.newPage({ viewport: { width: 320, height: 700 } });
+    await sendBack.clock.install();
+    await sendBack.goto(prototypeUrl);
+    async function auditAnswers() {
+      if (!await sendBack.evaluate(() => Boolean(window.axe))) await sendBack.addScriptTag({ content: axe.source });
+      assert.deepEqual(await sendBack.evaluate(async () => [document.documentElement.scrollWidth <= innerWidth,
+        (await axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] })).violations.map(({ id }) => id)]), [true, []]);
+    }
+    await sendBack.getByRole('button', { name: 'Niet akkoord' }).click();
+    const reason = sendBack.getByLabel('Wat moet er anders?');
+    assert.equal(await reason.evaluate(field => field === document.activeElement), true);
+    await sendBack.keyboard.press('Escape');
+    assert.equal(await sendBack.evaluate(() => document.activeElement.textContent), 'Niet akkoord');
+    await sendBack.keyboard.press('Enter');
+    await sendBack.getByRole('button', { name: 'Stuur terug' }).click();
+    assert.match(await sendBack.getByRole('alert').textContent(), /^Schrijf kort wat er anders moet/);
+    assert.equal(await reason.getAttribute('aria-invalid'), 'true');
+    await auditAnswers();
+    const explanation = 'Agenda voorop <img src=x>';
+    await reason.fill(explanation);
+    await sendBack.getByRole('button', { name: 'Stuur terug' }).click();
+    await sendBack.getByRole('button', { name: 'Ongedaan maken' }).click();
+    assert.equal(await reason.inputValue(), explanation, 'undo keeps the explanation');
+    await sendBack.getByRole('button', { name: 'Stuur terug' }).click();
+    await sendBack.clock.runFor(6200);
+    assert.equal(await sendBack.locator('#offline-status').textContent(), 'Wacht op nieuw voorstel (gesimuleerd)');
+    assert.equal(await sendBack.locator('#atlas-pending-decision').textContent(), 'Teruggestuurd · ' + explanation);
+    await sendBack.locator('.notice-resolved').waitFor({ state: 'hidden' });
+    await sendBack.clock.runFor(4000);
+    await sendBack.getByRole('heading', { name: 'Geef akkoord op het aangepaste voorstel' }).waitFor();
+    await sendBack.getByText('Aangepast op jouw toelichting: ' + explanation).waitFor();
+    assert.equal(await sendBack.locator('#cockpit img').count(), 0);
+    assert.equal(await sendBack.locator('#offline-status').textContent(), 'Wacht op jouw besluit');
+
+    // Choosing: the advice is shown but not chosen in advance.
+    const choiceUrl = new URL(prototypeUrl);
+    choiceUrl.searchParams.set('voorbeeld', 'keuze');
+    await sendBack.goto(choiceUrl.href);
+    const chooseGo = sendBack.getByRole('button', { name: 'Go', exact: true });
+    assert.equal(await sendBack.getByRole('radiogroup', { name: 'Kies de indeling van het zoekscherm' }).count(), 1);
+    assert.equal(await chooseGo.isDisabled(), true);
+    assert.equal(await sendBack.getByRole('radio', { checked: true }).count(), 0);
+    await auditAnswers();
+    await sendBack.getByRole('radio', { name: 'Compacte indeling' }).focus();
+    await sendBack.keyboard.press('Space');
+    await sendBack.keyboard.press('ArrowDown');
+    await chooseGo.click();
+    await sendBack.clock.runFor(6200);
+    assert.equal(await sendBack.locator('#atlas-pending-decision').textContent(), 'Gekozen · Ruime indeling');
+    await sendBack.clock.runFor(3000);
+    assert.equal(await sendBack.locator('#offline-status').textContent(), 'Codex werkt de indeling uit (gesimuleerd)');
+    await sendBack.close();
+
+    // Real blockers pulse only when the snapshot itself confirms more than 30 minutes.
+    const blocked = await browser.newPage({ viewport: { width: 380, height: 600 } });
+    await blocked.goto(prototypeUrl);
+    await blocked.getByText('Projectstatus laden', { exact: true }).click();
+    for (const [since, long, text] of [
+      ['2026-12-01T09:15:00Z', true, 'Langste blokkade: 45 min bij deze momentopname'],
+      ['2026-12-01T09:30:00Z', false, 'Langste blokkade: 30 min bij deze momentopname'],
+      ['2026-12-01T11:00:00Z', false, null], ['gisteren', false, null], [null, false, null], [undefined, false, null],
+    ]) {
+      await blocked.getByLabel('CoLaib-statusbestand (JSON)').setInputFiles({
+        name: 'blocked.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+          ...snapshot, humanActions: [], blockers: [{ what: 'Geen toegang ' + since, since }],
+        })),
+      });
+      await blocked.getByRole('heading', { name: 'Geen toegang ' + since, exact: true }).waitFor();
+      assert.equal(await blocked.locator('#snapshot-attention .long-block').count(), long ? 1 : 0, String(since));
+      assert.equal(await blocked.locator('.pause-pulse').isVisible(), long);
+      assert.equal(await blocked.getByText('Langste blokkade').count(), text ? 1 : 0);
+      if (text) await blocked.getByText(text, { exact: true }).waitFor();
+    }
+    await blocked.close();
     const queues = await browser.newPage({ viewport: { width: 320, height: 420 } });
     await queues.clock.install();
     await queues.goto(prototypeUrl);

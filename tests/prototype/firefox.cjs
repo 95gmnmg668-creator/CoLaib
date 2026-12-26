@@ -57,7 +57,9 @@ async function main() {
     await page.keyboard.press('Tab');
     // Firefox also stops at the pulse control when it is shown.
     if (await page.evaluate(() => document.activeElement.type === 'checkbox')) await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'offline-go');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Go');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Niet akkoord');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
@@ -108,8 +110,9 @@ async function main() {
       const go = demo.getByRole('button', { name: 'Go', exact: true });
       await go.focus();
       await demo.keyboard.press('Enter');
-      assert.equal(await demo.locator('#atlas-action-title').textContent(), 'Indeling goedgekeurd');
-      assert.equal(await demo.evaluate(() => document.activeElement.id), 'offline-decision');
+      await demo.getByRole('heading', { name: 'Indeling goedgekeurd' }).waitFor();
+      assert.match(await demo.evaluate(() => document.activeElement.textContent), /^Akkoord gegeven/);
+      await demo.clock.runFor(6000);
       const status = demo.locator('#offline-status');
       await demo.clock.runFor(1200);
       assert.equal(await status.textContent(), 'Wacht op bevestiging (gesimuleerd)');
@@ -122,7 +125,7 @@ async function main() {
       }
       await demo.clock.fastForward(12100);
       assert.match(await status.textContent(), /^Actuele status onbekend/);
-      await demo.locator('#action').waitFor({ state: 'hidden' });
+      await demo.locator('.notice-resolved').waitFor({ state: 'hidden' });
       assert.equal(await signal.isVisible(), !missing);
       await demo.close();
     }
