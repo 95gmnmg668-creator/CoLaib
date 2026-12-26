@@ -6,7 +6,7 @@
     "test:firefox": "node firefox.cjs"
   },
   "devDependencies": {
-    "axe-core": "4.10.3",
-    "playwright": "1.62.1"
+    "axe-core": "4.14.1",
+    "playwright": "1.66.1"
   }
 }

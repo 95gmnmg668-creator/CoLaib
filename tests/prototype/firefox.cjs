@@ -7,7 +7,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
 async function main() {
   const browser = await firefox.launch({ timeout: 30_000 });
   try {
-    const page = await browser.newPage({ viewport: { width: 320, height: 420 } });
+    // The accessibility checker is injected, which the content security policy rightly blocks.
+    const page = await browser.newPage({ viewport: { width: 320, height: 420 }, bypassCSP: true });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(prototypeUrl);

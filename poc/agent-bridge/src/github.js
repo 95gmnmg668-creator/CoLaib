@@ -6,7 +6,7 @@
 export class GitHub {
   constructor({
     token, fetchImpl = globalThis.fetch, allowWrite = false, writeAllowlist = [],
-    apiBase = 'https://api.github.com', readTimeoutMs = 10_000,
+    apiBase = 'https://api.github.com', readTimeoutMs = 10_000, writeTimeoutMs = 30_000,
   } = {}) {
     this.token = token;
     this.fetch = fetchImpl;
@@ -14,6 +14,7 @@ export class GitHub {
     this.writeAllowlist = new Set(writeAllowlist.map((r) => r.toLowerCase()));
     this.apiBase = apiBase;
     this.readTimeoutMs = readTimeoutMs;
+    this.writeTimeoutMs = writeTimeoutMs;
     this.cache = new Map(); // path -> { etag, data }
     this.stats = { requests: 0, notModified: 0 };
   }
@@ -87,6 +88,7 @@ export class GitHub {
       method: 'POST',
       headers: this.headers({ 'content-type': 'application/json' }),
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(this.writeTimeoutMs),
     });
     if (!response.ok) throw new Error(`GitHub POST ${path} failed: ${response.status}`);
     return response.json();

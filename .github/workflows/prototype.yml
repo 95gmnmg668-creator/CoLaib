@@ -31,7 +31,8 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
-      - run: npm ci --prefix tests/prototype
+      # The packages need no install scripts, so none may run.
+      - run: npm ci --ignore-scripts --prefix tests/prototype
       - name: Install Chromium headless shell
         if: matrix.browser == 'chromium'
         run: npm exec --prefix tests/prototype -- playwright install --with-deps --only-shell chromium

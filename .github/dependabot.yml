@@ -1,0 +1,17 @@
+# One grouped pull request a month for each kind of dependency. Nothing merges by itself.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /tests/prototype
+    schedule:
+      interval: monthly
+    groups:
+      test-tools:
+        patterns: ['*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
