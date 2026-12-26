@@ -19,6 +19,10 @@ node src/cli.js claude --routine trig_... --id pkg-b-1 --text "Run work package 
 GITHUB_TOKEN=... node src/cli.js codex --repo owner/name --pr 7 --head <sha> --id review-7-1
 ```
 
+`snapshot` only accepts status from people with a role in the repository (owner, member or
+collaborator) and from logins given with `--ack-author`. Records from anyone else are left out and
+listed under `untrusted`. For the Codex connector only its review markers count.
+
 Behind a proxy, Node needs `NODE_USE_ENV_PROXY=1`.
 
 Command channel (answer, stop, start, resume, deadline) and acknowledgements:

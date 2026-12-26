@@ -15,8 +15,8 @@ function routes() {
   return {
     'GET /repos/example/demo/issues/1': { body: '', html_url: 'https://github.com/example/demo/issues/1', updated_at: '2026-12-01T09:00:00Z' },
     'GET /repos/example/demo/issues/1/comments?per_page=100': [
-      comment(1, renderRecord(command), '2026-12-01T10:00:00Z', 'colaib-bot'),
-      comment(2, renderRecord(ack), '2026-12-01T10:05:00Z', 'claude-bot'),
+      { ...comment(1, renderRecord(command), '2026-12-01T10:00:00Z', 'colaib-bot'), author_association: 'COLLABORATOR' },
+      { ...comment(2, renderRecord(ack), '2026-12-01T10:05:00Z', 'claude-bot'), author_association: 'COLLABORATOR' },
     ],
     'GET /repos/example/demo/pulls?state=open&per_page=10': [],
   };
