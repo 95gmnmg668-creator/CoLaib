@@ -19,7 +19,7 @@ Changes to the design need the owner's approval.
 | Alignment, typography and spacing | Different | Restored |
 
 The start, expanded and compact states are pixel-identical to the reference in Chromium at 1000 and
-380 pixels wide, leaving out the added controls and "Niet akkoord".
+380 pixels wide, leaving out the added controls, "Niet akkoord" and the picture of the proposal.
 
 ## Technical functions that stay
 
@@ -46,8 +46,11 @@ below the projects.
 
    - Sending back needs a short explanation. The adjusted proposal returns as a new action that shows it.
    - Advice is visible but never chosen in advance. There is no "later" button: an unanswered action stays.
+   - The question stays in place after an answer. The used button stays pressed and only the button next to it changes, so nothing moves until the answer is sent. This replaces the changed title in the original design.
    - Every answer can be undone during the countdown and is sent after it. Keyboard focus on "Ongedaan maken" holds the countdown.
-   - A choice that needs long text or images belongs at the source, not in this window.
+   - A visual proposal shows its picture above Go, so the owner sees it before answering. "Groter bekijken" enlarges it in place. With a choice the pictures stand side by side.
+   - A choice that needs long text belongs at the source, not in this window.
+   - Real projects do not show pictures yet; they link to the source. Which images may be loaded, and from where, needs a separate security decision.
 3. **Pulse with real data.** A blocker pulses when the snapshot itself confirms that it lasts longer than 30 minutes (`since`). Time that passes after the snapshot does not count.
 
 Answers are simulated. Real projects show no Go until CoLaib can prove that an answer comes from the owner (AD-9).

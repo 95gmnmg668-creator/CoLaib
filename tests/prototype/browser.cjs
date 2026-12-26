@@ -187,6 +187,17 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     const focusedText = () => page.evaluate(() => document.activeElement.textContent);
+    // A visual proposal is shown before the answer and can be enlarged in place.
+    const proposal = page.getByRole('img', { name: /^Zoekscherm met vijf diensten/ });
+    assert.equal(await proposal.evaluate(image => image.complete && image.naturalWidth > 0), true);
+    assert.equal(await focusedText(), 'Groter bekijken');
+    const smallWidth = (await proposal.boundingBox()).width;
+    await page.keyboard.press('Enter');
+    assert.equal(await focusedText(), 'Kleiner bekijken');
+    assert.ok((await proposal.boundingBox()).width > smallWidth);
+    await page.keyboard.press('Enter');
+    assert.equal((await proposal.boundingBox()).width, smallWidth);
+    await page.keyboard.press('Tab');
     assert.equal(await focusedText(), 'Go');
     await page.keyboard.press('Tab');
     assert.equal(await focusedText(), 'Niet akkoord');
@@ -407,7 +418,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     });
     await page.getByRole('heading', { name: 'ander/colaib', exact: true }).waitFor();
     assert.deepEqual(await cards.locator('h3').allTextContents(), [published.repo, 'ander/colaib']);
-    assert.equal(await page.locator('#cockpit img, #cockpit a[href^="javascript"]').count(), 0);
+    assert.equal(await page.locator('[data-loaded-content] img, #cockpit a[href^="javascript"]').count(), 0);
     assert.equal(await page.evaluate(() => window.injected), undefined);
 
     assert.deepEqual(errors, []);
@@ -476,16 +487,24 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       const go = demo.getByRole('button', { name: 'Go', exact: true });
       const row = demo.locator('#example-attention .notice').first();
       assert.match(await row.textContent(), /Daarna kan Codex het zoekscherm uitwerken/);
+      const layout = () => demo.evaluate(() => [...document.querySelectorAll(
+        '#example-attention .notice, #example-attention h3, #example-attention .continue-action, #atlas')]
+        .map(element => JSON.stringify(element.getBoundingClientRect())));
       await go.focus();
+      const before = await layout();
       await demo.keyboard.press('Enter');
-      assert.equal(await go.isVisible(), false);
-      assert.equal(await row.locator('.kind').textContent(), 'Atlas · Afgehandeld');
-      assert.match(await demo.evaluate(() => document.activeElement.textContent), /^Akkoord gegeven\. In deze proef/);
+      assert.equal(await row.locator('.kind').textContent(), 'Atlas · Akkoord gegeven');
+      // The question, the pressed button and everything below stay exactly where they were.
+      assert.deepEqual(await layout(), before);
+      assert.equal(await demo.getByRole('heading', { name: 'Geef akkoord op de voorgestelde indeling' }).isVisible(), true);
+      assert.equal(await go.getAttribute('aria-disabled'), 'true');
+      await demo.keyboard.press('Enter');
+      assert.match(await row.getByRole('status').textContent(), /^Akkoord gegeven\. .*ongedaan maken/);
       // Nothing is sent or recorded while the answer can still be undone.
       const decision = demo.locator('#atlas-pending-decision');
       await demo.clock.runFor(5000);
       assert.match(await decision.textContent(), /^Actie nodig/);
-      assert.equal(await demo.locator('#offline-status').textContent(), 'Jouw antwoord wordt verstuurd (gesimuleerd)');
+      assert.equal(await demo.locator('#offline-status').textContent(), 'Wacht op jouw besluit');
       await demo.getByRole('button', { name: 'Ongedaan maken' }).click();
       assert.equal(await row.evaluate(notice => notice.classList.contains('needs-owner')), true);
       assert.equal(await demo.evaluate(() => document.activeElement.textContent), 'Go');
@@ -498,7 +517,6 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       await demo.clock.runFor(20000);
       assert.match(await decision.textContent(), /^Actie nodig/);
       await demo.keyboard.press('Shift+Tab');
-      await demo.locator('.answer-feedback').first().focus();
       await demo.clock.runFor(6200);
       assert.equal(await decision.textContent(), 'Akkoord gegeven · De voorgestelde indeling is bevestigd.');
       assert.notEqual(await demo.locator('#atlas .symbol').textContent(), '▶', 'no start before a signal');
@@ -506,7 +524,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.equal(await demo.locator('#atlas').evaluate(project => project.classList.contains('status-updated')), true);
       assert.equal(await demo.evaluate(() => document.activeElement.id), 'attention-title');
       assert.equal(await demo.locator('#blocker').isVisible(), true);
-      assert.equal(await demo.locator('#offline-status').textContent(), 'Offline proef (gesimuleerd)');
+      assert.equal(await demo.locator('#offline-status').textContent(), 'Wacht op bevestiging (gesimuleerd)');
       assert.equal(await demo.locator('#offline-last-signal').isVisible(), false);
       await demo.clock.fastForward(1250);
       assert.equal(await demo.locator('#offline-status').textContent(), 'Wacht op bevestiging (gesimuleerd)');
@@ -563,7 +581,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await sendBack.clock.runFor(4000);
     await sendBack.getByRole('heading', { name: 'Geef akkoord op het aangepaste voorstel' }).waitFor();
     await sendBack.getByText('Aangepast op jouw toelichting: ' + explanation).waitFor();
-    assert.equal(await sendBack.locator('#cockpit img').count(), 0);
+    assert.deepEqual(await sendBack.locator('#cockpit img').evaluateAll(images => images.map(image => image.getAttribute('src'))), ['atlas-ruim.svg']);
     assert.equal(await sendBack.locator('#offline-status').textContent(), 'Wacht op jouw besluit');
 
     // Choosing: the advice is shown but not chosen in advance.
@@ -574,6 +592,10 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     assert.equal(await sendBack.getByRole('radiogroup', { name: 'Kies de indeling van het zoekscherm' }).count(), 1);
     assert.equal(await chooseGo.isDisabled(), true);
     assert.equal(await sendBack.getByRole('radio', { checked: true }).count(), 0);
+    const pictures = sendBack.locator('.answer-options .preview');
+    assert.equal(await pictures.count(), 2);
+    const tops = await pictures.evaluateAll(images => images.map(image => image.getBoundingClientRect().top));
+    assert.equal(tops[0], tops[1], 'pictures line up for comparison');
     await auditAnswers();
     await sendBack.getByRole('radio', { name: 'Compacte indeling' }).focus();
     await sendBack.keyboard.press('Space');
