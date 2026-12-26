@@ -10,7 +10,7 @@ import {
 
 // On a public repository anyone can comment or open a pull request. Only people GitHub reports as
 // having a role in the repository may publish status; a missing association is not trusted.
-const TRUSTED_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+export const TRUSTED_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 export async function snapshot(github, { repo, statusIssue, ownerNames = ['owner'], ackAuthors = {}, maxPulls = 10 }) {
   const section = ownerSection(ownerNames);

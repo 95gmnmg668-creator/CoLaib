@@ -2,6 +2,7 @@
 // CoLaib agent bridge, proof of concept. Everything is dry-run unless --live is given.
 //
 //   node src/cli.js snapshot --repo owner/name [--status-issue N] [--owner-name Name]
+//   node src/cli.js analyse --repo owner/name [--days 14] [--json]
 //   node src/cli.js claude --routine trig_... --id <dispatch-id> --text "..." [--live]
 //   node src/cli.js codex --repo owner/name --pr N --head <sha> --id <dispatch-id> [--live --allow-write owner/name]
 //
@@ -17,6 +18,7 @@ import { parseArgs } from 'node:util';
 import { GitHub } from './github.js';
 import { Ledger } from './ledger.js';
 import { snapshot } from './snapshot.js';
+import { analyse, renderAnalysis } from './analyse.js';
 import { dispatchClaude, dispatchCodex } from './dispatch.js';
 import { GitHubChannel } from './github-channel.js';
 import { issueCommand } from './commands.js';
@@ -31,6 +33,8 @@ const { positionals, values } = parseArgs({
     'status-issue': { type: 'string' },
     'owner-name': { type: 'string', multiple: true, default: ['owner'] },
     'ack-author': { type: 'string', multiple: true, default: [] },
+    days: { type: 'string', default: '14' },
+    json: { type: 'boolean', default: false },
     routine: { type: 'string' },
     id: { type: 'string' },
     text: { type: 'string' },
@@ -64,6 +68,11 @@ try {
   if (command === 'snapshot') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
     print(await snapshot(github, { repo: values.repo, statusIssue: values['status-issue'], ownerNames: values['owner-name'], ackAuthors }));
+  } else if (command === 'analyse') {
+    const github = new GitHub({ token: process.env.GITHUB_TOKEN });
+    const report = await analyse(github, { repo: values.repo, days: Number(values.days) });
+    if (values.json) print(report);
+    else process.stdout.write(renderAnalysis(report));
   } else if (command === 'claude') {
     print(
       await dispatchClaude({
@@ -129,7 +138,7 @@ try {
     ledger.recordResult(values.id, result);
     print(values.snapshot ? snapshotFromCodexRun(values.repo, result) : result);
   } else {
-    process.stderr.write('usage: cli.js snapshot|claude|codex|codex-run|codex-result|command|status [options] (see header of src/cli.js)\n');
+    process.stderr.write('usage: cli.js snapshot|analyse|claude|codex|codex-run|codex-result|command|status [options] (see header of src/cli.js)\n');
     process.exitCode = 2;
   }
 } catch (error) {

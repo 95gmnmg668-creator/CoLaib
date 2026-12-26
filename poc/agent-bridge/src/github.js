@@ -52,14 +52,15 @@ export class GitHub {
 
   // Follows rel="next" links (bounded). Long-running coordination issues easily exceed one page;
   // reading only the first page silently misses the newest comments.
-  async getAll(path, maxPages = 20) {
+  // Some lists are wrapped in an object; `pick` selects the array.
+  async getAll(path, maxPages = 20, pick = (data) => data) {
     const base = new URL(this.apiBase);
     const apiPath = base.pathname.replace(/\/$/, '');
     const items = [];
     let current = path;
     for (let page = 0; page < maxPages; page += 1) {
       const result = await this.get(current);
-      items.push(...result.data);
+      items.push(...pick(result.data));
       if (!result.next) return { data: items };
 
       const currentUrl = `${base.origin}${apiPath}${current}`;
