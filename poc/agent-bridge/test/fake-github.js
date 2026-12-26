@@ -36,6 +36,7 @@ export function comment(id, body, at, login = 'example-owner') {
     created_at: at,
     updated_at: at,
     user: { login },
+    author_association: login === 'example-owner' ? 'OWNER' : 'NONE',
   };
 }
 
@@ -54,5 +55,7 @@ export function pull(number, sha, labels = []) {
     head: { sha },
     labels: labels.map((name) => ({ name })),
     body: '',
+    user: { login: 'example-owner' },
+    author_association: 'OWNER',
   };
 }
