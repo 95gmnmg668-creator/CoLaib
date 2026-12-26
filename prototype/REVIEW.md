@@ -1,5 +1,7 @@
 # Review checkpoint — compact attention prototype
 
+> **26 December 2026:** the layout described below is replaced by the owner's original design. See [docs/design](../docs/design/README.md). Owner validation of the restored UI is still open.
+
 > **Status on 12 December 2026:** the owner tested the compact UX and the native macOS behaviour of the floating window, and #25 was merged after independent review ([#25 comment](https://github.com/95gmnmg668-creator/CoLaib/pull/25#issuecomment-7633215068), base decision [#1](https://github.com/95gmnmg668-creator/CoLaib/issues/1#issuecomment-7633131828)). After that, automated browser tests (Chromium and Firefox, including axe, reflow and keyboard) were added to the prototype CI. Later changes are in #38–#41. The entries below are the historical review rounds of 3 December.
 
 Reversible design experiment, not production implementation. Synthetic Atlas/Nova data only. No external API or agent controls. Layout: attention first, projects second, 360 × 420 floating window. Result acknowledgement is session-only and independent of the human action. Native controls and separate HTML/CSS/JS.

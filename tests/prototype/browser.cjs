@@ -19,6 +19,10 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
         const win = floating ? documentPictureInPicture.window : window;
         if (floating) win.eval(axeSource);
         const root = win.document.documentElement;
+        // Judge the final colours, not a frame halfway through a short animation.
+        for (const animation of win.document.getAnimations()) {
+          if (Number.isFinite(animation.effect.getComputedTiming().endTime)) animation.finish();
+        }
         return {
           reflow: root.scrollWidth <= root.clientWidth,
           violations: (await win.axe.run({
@@ -46,23 +50,33 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     }
     await audit();
     await checkTextScaling();
-    assert.equal(await page.locator('#result-label').textContent(), 'Nieuw resultaat');
+    const focusedId = () => page.evaluate(() => document.activeElement.id);
+    const atlasResult = page.locator('#atlas .project-events li strong').first();
+    assert.equal(await atlasResult.textContent(), 'Nieuw resultaat');
+    const blockedFilter = page.getByRole('button', { name: 'Geblokkeerd', exact: true });
+    const runningFilter = page.getByRole('button', { name: 'Bezig', exact: true });
     await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'density');
+    assert.equal(await blockedFilter.evaluate(button => button === document.activeElement), true);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    assert.equal(await focusedId(), 'density');
     await page.keyboard.press('Space');
     assert.equal(await page.locator('#density').getAttribute('aria-pressed'), 'true');
+    await audit();
     await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
+    assert.equal(await focusedId(), 'float');
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => documentPictureInPicture.window?.document.activeElement?.id === 'return');
+    await page.waitForFunction(() => documentPictureInPicture.window?.document.activeElement?.id === 'float');
     await page.waitForFunction(() => documentPictureInPicture.window?.document.styleSheets.length === 1);
-    assert.equal(await page.evaluate(() => {
+    assert.deepEqual(await page.evaluate(() => {
       const doc = documentPictureInPicture.window.document;
-      return doc.querySelector('#cockpit').classList.contains('is-compact') &&
-        doc.querySelector('#density').nextElementSibling.id === 'return';
-    }), true);
-    assert.equal(await page.locator('#float-status').textContent(), 'CoLaib staat in het zwevende venster.');
+      const cockpit = doc.querySelector('#cockpit');
+      return [cockpit.classList.contains('is-compact'), cockpit.classList.contains('is-floating'),
+        doc.querySelector('#density').nextElementSibling.id, doc.querySelector('#float').getAttribute('aria-label')];
+    }), [true, true, 'float', 'Terug naar normaal venster']);
+    assert.equal(await page.getByText('CoLaib staat in het kleine venster.').isVisible(), true);
     await audit(true);
+    await audit();
     const floatingSource = await page.evaluate(() =>
       documentPictureInPicture.window.document.querySelector('#action-source').href);
     assert.equal(floatingSource, new URL('atlas-ontwerp.html', page.url()).href);
@@ -70,7 +84,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       page.context().waitForEvent('page'),
       page.evaluate(() => {
         const floatingDocument = documentPictureInPicture.window.document;
-        floatingDocument.querySelector('#action details').open = true;
+        floatingDocument.querySelector('#atlas').open = true;
         floatingDocument.querySelector('#action-source').click();
       }),
     ]);
@@ -79,41 +93,56 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     assert.equal(await page.evaluate(() => Boolean(documentPictureInPicture.window)), true);
     await floatingSourcePage.close();
     await checkTextScaling(true);
+    // A project link opens the project in place; it must not navigate the floating window.
+    assert.deepEqual(await page.evaluate(() => {
+      const doc = documentPictureInPicture.window.document;
+      const address = doc.location.href;
+      doc.querySelector('#blocker .project-link').click();
+      return [doc.querySelector('#nova').hidden, doc.activeElement.closest('.project')?.id, doc.location.href === address];
+    }), [false, 'nova', true]);
     const floatingState = await page.evaluate(() => {
       const doc = documentPictureInPicture.window.document;
-      doc.querySelector('#action details').open = false;
       const button = doc.querySelector('#ack');
       button.focus();
       button.click();
       return {
         focused: doc.activeElement === button,
         disabled: button.getAttribute('aria-disabled'),
-        label: doc.querySelector('#result-label').textContent,
-        announcement: doc.querySelector('#ack-status').textContent
+        labels: [...doc.querySelectorAll('#atlas [data-result] strong')].map(label => label.textContent),
+        signalHidden: doc.querySelector('#atlas .new-result').hidden,
+        announcement: doc.querySelector('#atlas [data-acknowledge-status]').textContent
       };
     });
     assert.deepEqual(floatingState, {
       focused: true,
       disabled: 'true',
-      label: 'Gezien resultaat',
+      labels: ['Gezien', 'Gezien'],
+      signalHidden: true,
       announcement: 'Gezien; geen goedkeuring gegeven.'
     });
-    await page.evaluate(() => documentPictureInPicture.window.document.querySelector('#return').click());
-    await page.waitForFunction(() => document.activeElement.id === 'float' && !!document.querySelector('#cockpit'));
+    // Seeing a result is not approval: the action stays open.
+    assert.equal(await page.evaluate(() =>
+      documentPictureInPicture.window.document.querySelector('#action').classList.contains('needs-owner')), true);
+    const returned = () => page.waitForFunction(() =>
+      document.activeElement.id === 'float' && !!document.querySelector('#cockpit')
+      && !document.querySelector('#cockpit').classList.contains('is-floating'));
+    await page.evaluate(() => documentPictureInPicture.window.document.querySelector('#float').click());
+    await returned();
+    assert.equal(await page.locator('#float-home').isVisible(), false);
     assert.equal(await page.locator('#density').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('#density + #float').count(), 1);
     assert.equal(await page.locator('#ack').getAttribute('aria-disabled'), 'true');
-    assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
-    assert.equal(await page.getByRole('heading', { name: 'Atlas · Kies de indeling' }).count(), 1);
-    assert.equal(await page.getByRole("heading", { name: "Blokkade · Testomgeving onbereikbaar" }).count(), 1);
+    assert.equal(await atlasResult.textContent(), 'Gezien');
+    assert.equal(await page.getByRole('heading', { name: 'Geef akkoord op de voorgestelde indeling' }).count(), 1);
+    assert.equal(await page.getByRole('heading', { name: 'Bevestig toegang tot de testomgeving' }).count(), 1);
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !!documentPictureInPicture.window);
-    await page.locator('#float').click();
-    await page.waitForFunction(() => document.activeElement.id === 'float' && !!document.querySelector('#cockpit'));
+    await page.locator('#float-return').click();
+    await returned();
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !!documentPictureInPicture.window);
     await page.evaluate(() => documentPictureInPicture.window.close());
-    await page.waitForFunction(() => document.activeElement.id === 'float' && !!document.querySelector('#cockpit'));
+    await returned();
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !!documentPictureInPicture.window?.document.querySelector('#cockpit'));
     await page.evaluate(() => {
@@ -123,23 +152,49 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.waitForFunction(() => !documentPictureInPicture.window && document.activeElement.id === 'float');
     assert.equal(await page.locator('#cockpit').isVisible(), true);
     assert.match(await page.locator('#float-status').textContent(), /opmaak.*kon niet laden/);
-    assert.equal(await page.locator('#window-controls > #density + #float').count(), 1);
+    assert.equal(await page.locator('.window-controls > #density + #float').count(), 1);
     assert.equal(await page.locator('#density').isVisible(), true);
-    assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
+    assert.equal(await atlasResult.textContent(), 'Gezien');
     await page.reload();
-    assert.equal(await page.locator('#result-label').textContent(), 'Nieuw resultaat');
+    assert.equal(await atlasResult.textContent(), 'Nieuw resultaat');
     assert.equal(await page.locator('#ack').isEnabled(), true);
+
+    // Filters: a project that needs the owner is always visible, the others on request.
+    const visibleProjects = () => page.locator('.project:visible h3').allTextContents();
+    assert.deepEqual(await visibleProjects(), ['Atlas']);
+    await blockedFilter.click();
+    assert.equal(await blockedFilter.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await visibleProjects(), ['Atlas', 'Nova']);
+    assert.equal(await page.locator('#filter-feedback').textContent(), '2 projecten zichtbaar.');
+    await runningFilter.click();
+    assert.deepEqual(await visibleProjects(), ['Atlas', 'Nova', 'Orion']);
+    await blockedFilter.click();
+    await runningFilter.click();
+    assert.deepEqual(await visibleProjects(), ['Atlas']);
+
+    // Pulse: only for a confirmed long blocker, can be paused, and off with reduced motion.
+    const pulse = () => page.locator('#blocker .symbol').evaluate(symbol => getComputedStyle(symbol).animationName);
+    const pause = page.getByRole('checkbox', { name: 'Puls pauzeren' });
+    assert.equal(await pulse(), 'blocker-pulse');
+    await pause.press('Space');
+    assert.equal(await pulse(), 'none');
+    await pause.press('Space');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await pulse(), 'none');
+    await page.emulateMedia({ reducedMotion: null });
+
+    await page.locator('#float').focus();
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
+    assert.equal(await focusedId(), 'offline-go');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'project-link');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
     await page.keyboard.press('Enter');
-    assert.equal(await page.locator('#action details').getAttribute('open'), '');
-    await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
-    await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.name), 'layout');
+    assert.equal(await page.locator('#atlas').getAttribute('open'), '');
+    await page.addScriptTag({ content: axe.source });
+    await audit();
     await page.keyboard.press('Tab');
     const acknowledgeFocus = await page.evaluate(() => {
       const active = document.activeElement;
@@ -152,15 +207,11 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     });
     assert.deepEqual(acknowledgeFocus, { id: 'ack', visible: true, outlined: true });
     await page.keyboard.press('Space');
-    assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'ack');
-    await page.keyboard.press('Shift+Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.name), 'layout');
-    await page.keyboard.press('Shift+Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
-    await page.keyboard.press('Shift+Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
+    assert.equal(await atlasResult.textContent(), 'Gezien');
+    assert.equal(await focusedId(), 'ack');
     await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    assert.equal(await focusedId(), 'action-source');
     const [openedSource] = await Promise.all([
       page.waitForEvent('popup'),
       page.keyboard.press('Enter'),
@@ -168,10 +219,11 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await openedSource.getByRole('heading', { name: 'Ontwerpdossier Atlas' }).waitFor();
     assert.equal(openedSource.url(), floatingSource);
     await openedSource.close();
-    await page.getByRole('button', { name: 'Laad voorbeeldstatus' }).click();
-    await page.getByRole('heading', { name: 'voorbeeld/atlas', exact: true }).waitFor();
-    assert.equal(await page.getByRole('heading', { name: 'Projecten', exact: true }).count(), 1);
     const atlas = page.getByRole('heading', { name: 'Atlas', exact: true });
+    await page.getByText('Projectstatus laden', { exact: true }).click();
+    await page.getByRole('button', { name: 'Laad voorbeeldstatus' }).click();
+    await page.getByText('Voorbeeldstatus geladen.').waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Projecten', exact: true }).count(), 1);
     assert.equal(await atlas.isVisible(), true);
     const statusFile = page.getByLabel('CoLaib-statusbestand (JSON)');
     const snapshot = {
@@ -190,17 +242,30 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(snapshot)),
     });
-    const project = page.getByRole('heading', { name: snapshot.repo, exact: true });
+    const project = page.getByRole('heading', { name: 'tijdelijke-test', exact: true });
     await project.waitFor();
+    assert.equal(await page.locator('#data-source').textContent(), 'Momentopname, niet live');
+    // Real records use the same overview: actions first, then blockers, and never a Go button.
+    assert.deepEqual(await page.locator('#snapshot-attention .notice h3').allTextContents(),
+      ['Fictieve beslissing', 'Fictieve blokkade']);
+    assert.equal(await page.getByRole('button', { name: 'Go', exact: true }).count(), 0);
+    assert.equal(await page.locator('.snapshot-card').getAttribute('data-status'), 'decision');
+    // The start of a real blocker is unknown, so nothing pulses.
+    assert.equal(await page.locator('#snapshot-attention .long-block').count(), 0);
+    assert.equal(await page.locator('.pause-pulse').isVisible(), false);
+    assert.equal(await page.locator('.snapshot-card').getAttribute('open'), null);
+    await page.getByRole('link', { name: 'Bekijk tijdelijke-test' }).first().click();
+    assert.equal(await page.evaluate(() => document.activeElement.closest('.project').className.includes('snapshot-card')), true);
+    await page.keyboard.press('Enter');
     assert.equal(await atlas.isVisible(), false);
-    assert.deepEqual(await page.locator('.snapshot-items li').allTextContents(), [
-      'Fictieve beslissing Bron op GitHub (nieuw tabblad)',
-      'Fictief resultaat',
-      'Fictieve blokkade',
-      'Codex · Afgerond · Geverifieerd Bron op GitHub (nieuw tabblad)',
-      'Codex · Afgerond',
+    assert.deepEqual(await page.locator('.snapshot-card .project-events li').allTextContents(), [
+      'Actie nodig · Fictieve beslissing Bron op GitHub (nieuw tabblad)',
+      'Nieuw resultaat · Fictief resultaat',
+      'Geblokkeerd · Fictieve blokkade',
+      'Afgerond · Codex · Geverifieerd Bron op GitHub (nieuw tabblad)',
+      'Afgerond · Codex',
     ]);
-    assert.equal(await page.locator('.snapshot-items a').first().getAttribute('href'), snapshot.humanActions[0].source.url);
+    assert.equal(await page.locator('.snapshot-card .project-events a').first().getAttribute('href'), snapshot.humanActions[0].source.url);
     assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), snapshot.observedAt);
     assert.match(await page.locator('.snapshot-age').textContent(), /\d+ dagen oud/);
     const second = { ...snapshot, repo: 'voorbeeld/tweede-project', observedAt: '2026-12-02T10:00:00Z', results: [{ what: 'Tweede fictief resultaat' }] };
@@ -209,14 +274,16 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(second)),
     });
-    await page.getByText('Tweede fictief resultaat', { exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'tweede-project', exact: true }).waitFor();
+    const secondResult = page.locator('.project-events li', { hasText: 'Tweede fictief resultaat' });
+    assert.equal(await secondResult.isVisible(), false);
     const cards = page.locator('.snapshot-card');
     assert.equal(await cards.count(), 2);
-    assert.deepEqual(await cards.locator('summary h4').allTextContents(), [snapshot.repo, second.repo]);
+    assert.deepEqual(await cards.locator('summary h3').allTextContents(), ['tijdelijke-test', 'tweede-project']);
     assert.deepEqual(await cards.locator('time').evaluateAll(times => times.map(time => time.dateTime)),
       [snapshot.observedAt, second.observedAt]);
     // The project name must stay a heading in the accessibility tree, inside a named disclosure.
-    assert.match(await cards.first().ariaSnapshot(), /heading "voorbeeld\/tijdelijke-test" \[level=4\]/);
+    assert.match(await cards.first().ariaSnapshot(), /heading "tijdelijke-test" \[level=3\]/);
     const newerTime = await cards.nth(1).locator('time').getAttribute('datetime');
     await statusFile.setInputFiles({
       name: 'older.json',
@@ -236,7 +303,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await project.waitFor();
     assert.notEqual(await cards.first().getAttribute('open'), null);
     await loadedProject.selectOption({ label: second.repo });
-    await page.getByText('Tweede fictief resultaat', { exact: true }).waitFor();
+    await secondResult.waitFor();
     await loadedProject.selectOption({ label: snapshot.repo });
     await project.waitFor();
 
@@ -249,10 +316,11 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.getByRole('button', { name: 'Laad voorbeeldstatus' }).click();
     await atlas.waitFor();
     assert.equal(await project.isVisible(), false);
-    assert.equal(await cards.count(), 1);
+    assert.equal(await cards.first().isVisible(), false);
+    assert.equal(await page.locator('#data-source').textContent(), 'Fictieve gegevens');
     await loadedProject.selectOption({ label: second.repo });
     assert.equal(await cards.count(), 2);
-    await page.getByText('Tweede fictief resultaat', { exact: true }).waitFor();
+    await secondResult.waitFor();
 
     await page.clock.install({ time: new Date('2026-12-01T10:00:00Z') });
     const publishedUrl = 'https://95gmnmg668-creator.github.io/CoLaib/snapshot.json';
@@ -262,6 +330,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       ? route.fulfill({ json: publication, headers: { 'Access-Control-Allow-Origin': '*' } })
       : route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' } }));
     await page.reload();
+    await page.getByText('Projectstatus laden', { exact: true }).click();
     const refresh = page.getByRole('button', { name: 'Ververs CoLaib-status' });
     await refresh.click();
     await page.getByText('Laatste gepubliceerde CoLaib-momentopname geladen.').waitFor();
@@ -280,7 +349,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await page.addScriptTag({ content: axe.source });
     await audit();
     assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), published.observedAt);
-    assert.equal(await page.getByRole('heading', { name: published.repo, exact: true }).isVisible(), true);
+    assert.equal(await page.getByRole('heading', { name: 'CoLaib', exact: true }).isVisible(), true);
     publication = { ...published, observedAt: '2026-12-01T10:31:00Z' };
     await refresh.click();
     await page.getByText('Laatste gepubliceerde CoLaib-momentopname geladen.').waitFor();
@@ -317,6 +386,26 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await refresh.click();
     await page.waitForFunction(expected =>
       document.querySelector('.snapshot-time').dateTime === expected, newest);
+    // Refreshing keeps the project open; two owners with the same project name stay distinguishable.
+    await cards.first().evaluate(card => { card.open = true; });
+    publication = { ...published, observedAt: '2026-12-01T10:31:30Z', humanActions: [], blockers: [], executions: [] };
+    await refresh.click();
+    await page.getByText('Geen open acties of blokkades.').waitFor();
+    assert.notEqual(await cards.first().getAttribute('open'), null);
+    assert.equal(await cards.first().getAttribute('data-status'), 'idle');
+    assert.equal(await cards.first().isVisible(), true);
+    const injected = '<img src=x onerror="window.injected = true">';
+    await page.getByLabel('CoLaib-statusbestand (JSON)').setInputFiles({
+      name: 'same-name.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ ...published, repo: 'ander/colaib', humanActions: [{
+        what: injected, why: injected, where: 'javascript:alert(1)', next: injected,
+      }] })),
+    });
+    await page.getByRole('heading', { name: 'ander/colaib', exact: true }).waitFor();
+    assert.deepEqual(await cards.locator('h3').allTextContents(), [published.repo, 'ander/colaib']);
+    assert.equal(await page.locator('#cockpit img, #cockpit a[href^="javascript"]').count(), 0);
+    assert.equal(await page.evaluate(() => window.injected), undefined);
 
     assert.deepEqual(errors, []);
     for (const [mode, message] of [
@@ -346,7 +435,6 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       await demo.goto(url.href);
       const limit = demo.locator('#offline-limit');
       assert.equal(await limit.isVisible(), false);
-      await demo.getByRole('radio', { name: 'Compacte indeling' }).check();
       await demo.getByRole('button', { name: 'Go', exact: true }).click();
       await demo.clock.runFor(1200);
       assert.equal(await demo.locator('#offline-status').textContent(), 'Wacht op bevestiging (gesimuleerd)');
@@ -366,6 +454,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       } else {
         assert.equal(await recovery.locator('time').getAttribute('datetime'), null);
       }
+      // The long wait also settles the action; judge the page after its fade-out.
+      if (withRecovery) await demo.locator('#action').waitFor({ state: 'hidden' });
       await demo.addScriptTag({ content: axe.source });
       const violations = await demo.evaluate(async () => (await axe.run({
         runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -380,16 +470,16 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       if (missing) url.searchParams.set('offline-signaal', 'uitblijft');
       await demo.goto(url.href);
       const go = demo.getByRole('button', { name: 'Go', exact: true });
-      assert.equal(await go.isDisabled(), true);
-      assert.equal(await demo.locator('#offline-choice input:checked').count(), 0);
-      await demo.getByRole('radio', { name: 'Compacte indeling' }).focus();
-      await demo.keyboard.press('Space');
-      const selection = missing ? 'Compacte indeling' : 'Ruime indeling';
-      if (!missing) await demo.keyboard.press('ArrowRight');
+      assert.match(await demo.locator('#action').textContent(), /Daarna kan Codex het zoekscherm uitwerken/);
       await go.focus();
       await demo.keyboard.press('Enter');
-      assert.equal(await demo.locator('#action').isVisible(), false);
-      assert.equal(await demo.locator('#offline-decision').textContent(), 'Keuze bevestigd: ' + selection);
+      assert.equal(await go.isVisible(), false);
+      assert.equal(await demo.locator('#atlas-action-kind').textContent(), 'Atlas · Afgehandeld');
+      assert.equal(await demo.evaluate(() => document.activeElement.id), 'offline-decision');
+      assert.match(await demo.locator('#offline-decision').textContent(), /^Akkoord gegeven\. In deze proef/);
+      assert.equal(await demo.locator('#atlas-pending-decision').textContent(),
+        'Akkoord gegeven · De voorgestelde indeling is bevestigd.');
+      assert.notEqual(await demo.locator('#atlas .symbol').textContent(), '▶', 'no start before a signal');
       assert.equal(await demo.locator('#offline-status').textContent(), 'Offline proef (gesimuleerd)');
       assert.equal(await demo.locator('#offline-last-signal').isVisible(), false);
       await demo.clock.fastForward(1250);
@@ -403,11 +493,21 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
           return { status: doc.querySelector('#offline-status').textContent,
             timestamp: doc.querySelector('#offline-last-signal time').dateTime };
         });
-        assert.equal(working.status, 'Bezig (gesimuleerd)');
+        assert.equal(working.status, 'Codex werkt de indeling uit (gesimuleerd)');
         assert.ok(Number.isFinite(Date.parse(working.timestamp)));
         await demo.evaluate(() => documentPictureInPicture.window.close());
         await demo.locator('#offline-status').waitFor();
       }
+      // The settled action counts down, leaves the panel and highlights the project.
+      const settled = demo.locator('#action');
+      assert.equal(await settled.evaluate(row => row.classList.contains('notice-resolved')), true);
+      assert.equal(await settled.isVisible(), true);
+      if (missing) await demo.locator('#offline-decision').focus();
+      await demo.clock.runFor(missing ? 4800 : 2950);
+      await settled.waitFor({ state: 'hidden' });
+      assert.equal(await demo.locator('#atlas').evaluate(project => project.classList.contains('status-updated')), true);
+      if (missing) assert.equal(await demo.evaluate(() => document.activeElement.id), 'attention-title');
+      assert.equal(await demo.locator('#blocker').isVisible(), true);
       await demo.clock.fastForward(12100);
       assert.match(await demo.locator('#offline-status').textContent(), /^Actuele status onbekend/);
       assert.equal(await demo.locator('#offline-limit').isVisible(), false);
@@ -418,15 +518,17 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     const queues = await browser.newPage({ viewport: { width: 320, height: 420 } });
     await queues.clock.install();
     await queues.goto(prototypeUrl);
-    const atlasPause = queues.getByRole('button', { name: 'Wachtrij van Atlas pauzeren' });
-    const atlasResume = queues.getByRole('button', { name: 'Wachtrij van Atlas hervatten' });
-    const novaPause = queues.getByRole('button', { name: 'Wachtrij van Nova pauzeren' });
-    const novaResume = queues.getByRole('button', { name: 'Wachtrij van Nova hervatten' });
+    await queues.getByRole('button', { name: 'Geblokkeerd', exact: true }).click();
+    await queues.locator('#atlas summary').click();
+    await queues.locator('#nova summary').click();
+    const atlasPause = queues.getByRole('button', { name: 'Wachtrij pauzeren van Atlas' });
+    const atlasResume = queues.getByRole('button', { name: 'Wachtrij hervatten van Atlas' });
+    const novaPause = queues.getByRole('button', { name: 'Wachtrij pauzeren van Nova' });
+    const novaResume = queues.getByRole('button', { name: 'Wachtrij hervatten van Nova' });
     await atlasPause.focus();
     await queues.keyboard.press('Space');
     assert.equal(await atlasResume.isVisible(), true);
     assert.equal(await novaPause.isVisible(), true);
-    await queues.getByRole('radio', { name: 'Compacte indeling' }).check();
     await queues.getByRole('button', { name: 'Go', exact: true }).click();
     const queueRunStatus = queues.locator('#offline-status');
     await queues.clock.fastForward(14000);
@@ -439,9 +541,9 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await atlasResume.click();
     assert.equal(await novaResume.isVisible(), true);
     await queues.clock.runFor(3000);
-    assert.equal(await queueRunStatus.textContent(), 'Bezig (gesimuleerd)');
+    assert.equal(await queueRunStatus.textContent(), 'Codex werkt de indeling uit (gesimuleerd)');
     await atlasPause.click();
-    assert.equal(await queueRunStatus.textContent(), 'Bezig (gesimuleerd)');
+    assert.equal(await queueRunStatus.textContent(), 'Codex werkt de indeling uit (gesimuleerd)');
     await queues.locator('#float').click();
     await queues.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('#cockpit'));
     assert.equal(await queues.evaluate(() => {

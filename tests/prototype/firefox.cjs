@@ -14,28 +14,39 @@ async function main() {
     const canRequestWindow = await page.evaluate(() =>
       typeof window.documentPictureInPicture?.requestWindow === 'function');
     await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.filter), 'blocked');
+    await page.keyboard.press('Space');
+    assert.equal(await page.locator('#nova').isVisible(), true);
+    await page.keyboard.press('Space');
+    assert.equal(await page.locator('#nova').isVisible(), false);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'density');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'float');
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => document.querySelector('#float-status').textContent !== '');
-    const windowStatus = await page.locator('#float-status').textContent();
-    if (windowStatus === 'CoLaib staat in het zwevende venster.') {
+    const floatingNotice = 'CoLaib staat in het kleine venster.';
+    await page.waitForFunction(() => !document.querySelector('#float-home').hidden
+      || document.querySelector('#float-status')?.textContent);
+    const windowStatus = await page.evaluate(() => document.querySelector('#float-home').hidden
+      ? document.querySelector('#float-status').textContent
+      : document.querySelector('#float-home p').textContent);
+    if (windowStatus === floatingNotice) {
       assert.equal(canRequestWindow, true);
       await page.waitForFunction(() => {
         const floatingDocument = documentPictureInPicture.window?.document;
-        const returnControl = floatingDocument?.querySelector('#return');
+        const returnControl = floatingDocument?.querySelector('#float');
         return floatingDocument?.styleSheets.length > 0 &&
           returnControl?.getBoundingClientRect().height > 0 && !returnControl.disabled;
       }, null, { timeout: 5000 });
       await page.waitForFunction(
-        () => documentPictureInPicture.window?.document.activeElement?.id === 'return',
+        () => documentPictureInPicture.window?.document.activeElement?.id === 'float',
         null, { timeout: 5000 }
       );
       const sourceHref = await page.evaluate(() =>
         documentPictureInPicture.window.document.querySelector('#action-source').href);
       assert.equal(sourceHref, new URL('atlas-ontwerp.html', page.url()).href);
-      await page.evaluate(() => documentPictureInPicture.window.document.querySelector('#return').click());
+      await page.evaluate(() => documentPictureInPicture.window.document.querySelector('#float').click());
       await page.waitForFunction(() => !documentPictureInPicture.window);
     } else {
       assert.match(windowStatus, canRequestWindow ? /kon niet worden geopend|opmaak.*kon niet laden/ : /niet ondersteund/);
@@ -44,19 +55,24 @@ async function main() {
     console.log(`Firefox ${browser.version()} window status: ${windowStatus}`);
 
     await page.keyboard.press('Tab');
+    // Firefox also stops at the pulse control when it is shown.
+    if (await page.evaluate(() => document.activeElement.type === 'checkbox')) await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'offline-go');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
-    assert.equal(await page.locator('#action details').getAttribute('open'), '');
-    await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
-    await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.name), 'layout');
+    assert.equal(await page.locator('#atlas').getAttribute('open'), '');
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'ack');
     await page.keyboard.press('Space');
-    assert.equal(await page.locator('#result-label').textContent(), 'Gezien resultaat');
+    assert.equal(await page.locator('#atlas .project-events li strong').first().textContent(), 'Gezien');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'action-source');
     assert.equal(await page.locator('#blocker').isVisible(), true);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
+    await page.waitForFunction(() => document.querySelector('#atlas .project-events').getAnimations().length === 0);
     await page.addScriptTag({ content: axe.source });
     const violations = await page.evaluate(async () => (await axe.run({
       runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
@@ -69,6 +85,7 @@ async function main() {
     const load = data => page.getByLabel('CoLaib-statusbestand (JSON)').setInputFiles({
       name: 'snapshot.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
     });
+    await page.getByText('Projectstatus laden', { exact: true }).click();
     await load(snapshot);
     await page.getByText('Statusbestand geladen.').waitFor();
     await load({ ...snapshot, observedAt: '2026-12-01T10:00:00Z', results: [{ what: 'Ouder resultaat' }] });
@@ -78,7 +95,8 @@ async function main() {
     await page.locator('.snapshot-card .snapshot-error').waitFor();
     assert.equal(await page.locator('.snapshot-error').textContent(), 'Verversen mislukt: geen verbinding met de publicatie.');
     assert.equal(await page.locator('.snapshot-time').getAttribute('datetime'), snapshot.observedAt);
-    assert.equal(await page.getByText('Nieuwste resultaat', { exact: true }).isVisible(), true);
+    await page.locator('.snapshot-card summary').click();
+    assert.equal(await page.locator('.project-events li', { hasText: 'Nieuwste resultaat' }).isVisible(), true);
 
     assert.deepEqual(errors, []);
     for (const missing of [false, true]) {
@@ -88,26 +106,23 @@ async function main() {
       if (missing) url.searchParams.set('offline-signaal', 'uitblijft');
       await demo.goto(url.href);
       const go = demo.getByRole('button', { name: 'Go', exact: true });
-      assert.equal(await go.isDisabled(), true);
-      const layout = missing ? 'Compacte indeling' : 'Ruime indeling';
-      await demo.getByRole('radio', { name: layout }).focus();
-      await demo.keyboard.press('Space');
       await go.focus();
       await demo.keyboard.press('Enter');
-      assert.equal(await demo.locator('#action').isVisible(), false);
-      assert.equal(await demo.locator('#offline-decision').textContent(), 'Keuze bevestigd: ' + layout);
+      assert.equal(await demo.locator('#atlas-action-title').textContent(), 'Indeling goedgekeurd');
+      assert.equal(await demo.evaluate(() => document.activeElement.id), 'offline-decision');
       const status = demo.locator('#offline-status');
       await demo.clock.runFor(1200);
       assert.equal(await status.textContent(), 'Wacht op bevestiging (gesimuleerd)');
       const signal = demo.locator('#offline-last-signal');
       if (!missing) {
         await demo.clock.runFor(1800);
-        assert.equal(await status.textContent(), 'Bezig (gesimuleerd)');
+        assert.equal(await status.textContent(), 'Codex werkt de indeling uit (gesimuleerd)');
         const timestamp = await signal.locator('time').getAttribute('datetime');
         assert.ok(Number.isFinite(Date.parse(timestamp)));
       }
       await demo.clock.fastForward(12100);
       assert.match(await status.textContent(), /^Actuele status onbekend/);
+      await demo.locator('#action').waitFor({ state: 'hidden' });
       assert.equal(await signal.isVisible(), !missing);
       await demo.close();
     }
