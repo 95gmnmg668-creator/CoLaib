@@ -52,7 +52,7 @@ function res(status, data, headers = {}) {
     ok: status >= 200 && status < 300,
     headers: { get: (h) => headers[h.toLowerCase()] ?? null },
     json: async () => data,
-    arrayBuffer: async () => (Buffer.isBuffer(data) ? data : Buffer.from(JSON.stringify(data))),
+    body: new Response(Buffer.isBuffer(data) ? data : JSON.stringify(data)).body,
   };
 }
 
@@ -67,6 +67,7 @@ function fakeGitHub({ dispatchStatus = 200, dispatchResponse, existingRuns = [],
     const method = init.method ?? 'GET';
     if (url.startsWith('https://storage.example/')) {
       state.downloads.push({ url, auth: init.headers?.authorization });
+      if (artifact.huge) return res(200, Buffer.alloc(3 * 1024 * 1024));
       if (artifact.corrupt) return res(200, Buffer.from('not a zip'));
       return res(200, makeZip(artifact.files));
     }
@@ -98,7 +99,7 @@ function fakeGitHub({ dispatchStatus = 200, dispatchResponse, existingRuns = [],
     }
     if (path === '/repos/example/sandbox/actions/artifacts/9/zip') {
       state.downloads.push({ url, auth: init.headers?.authorization, redirect: init.redirect });
-      return res(302, null, { location: 'https://storage.example/blob/9.zip?sig=abc' });
+      return res(302, null, { location: artifact.location ?? 'https://storage.example/blob/9.zip?sig=abc' });
     }
     return res(404, {});
   };
@@ -232,6 +233,9 @@ test('success without a verifiable result is never reported as completed', async
     [{ missing: true }, 'failed', /missing/],
     [{ expired: true, files: {} }, 'unknown', /expired/],
     [{ corrupt: true }, 'unknown', /could not be read/],
+    [{ huge: true }, 'unknown', /larger than/],
+    [{ location: 'http://storage.example/blob/9.zip' }, 'unknown', /not a secure address/],
+    [{ location: 'not an address' }, 'unknown', /not a secure address/],
     [{ files: { [SMOKE.resultFile]: 'SOMETHING_ELSE\n', [SMOKE.dispatchFile]: `${ID}\n` } }, 'failed', /unexpected/],
     [{ files: { [SMOKE.resultFile]: `${SMOKE.expected}\n`, [SMOKE.dispatchFile]: 'cmd-other\n' } }, 'unknown', /another dispatch/],
     [{ files: { [SMOKE.dispatchFile]: `${ID}\n` } }, 'failed', /lacks/],
