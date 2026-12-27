@@ -533,6 +533,8 @@ const snapshotSelect = dashboard.querySelector('#snapshot-select');
 const snapshotChoice = dashboard.querySelector('#snapshot-project-choice');
 const loadedSnapshots = new Map();
 let snapshotCount = 0;
+// Keeps the overview responsive; a real project stays far below this.
+const maxSnapshotItems = 1000;
 // Tolerates a slightly slow local clock when checking for impossible snapshot times.
 const snapshotClockTolerance = 5 * 60 * 1000;
 
@@ -615,6 +617,10 @@ function snapshotState(snapshot) {
   if (snapshot.humanActions.length) return ['decision', 'Wacht op jouw actie', '!', 'action-symbol'];
   if (snapshot.blockers.length) return ['blocked', 'Geblokkeerd', 'Ⅱ', 'blocker-symbol'];
   if (snapshot.executions.some(item => item.state === 'running')) return ['running', 'Bezig bij laatste signaal', '▶'];
+  // Not knowing, or a failed task, must never look like everything is fine.
+  if (snapshot.executions.some(item => item.state === 'failed')) return ['idle', 'Laatste taak mislukt', '!'];
+  if (snapshot.executions.some(item => !executionLabels.has(item.state))) return ['idle', 'Status van een taak onbekend', '?'];
+  if (snapshot.executions.some(item => ['requested', 'accepted'].includes(item.state))) return ['idle', 'Wacht op bevestiging', '○'];
   return ['idle', 'Geen open acties of blokkades', '✓'];
 }
 
@@ -673,6 +679,9 @@ function createSnapshotEntry(snapshot) {
     || !snapshotGroups.every(([key, , field]) => Array.isArray(snapshot[key])
       && snapshot[key].every(item => typeof item?.[field] === 'string' && item[field].trim()))) {
     throw new Error('Dit JSON-bestand is geen CoLaib-momentopname.');
+  }
+  if (snapshotGroups.reduce((total, [key]) => total + snapshot[key].length, 0) > maxSnapshotItems) {
+    throw new Error('Deze momentopname bevat meer dan ' + maxSnapshotItems + ' onderdelen.');
   }
 
   const [state, stateText, symbol, symbolClass] = snapshotState(snapshot);

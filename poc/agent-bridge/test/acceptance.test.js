@@ -263,3 +263,44 @@ test('review fix: an untrusted look-alike with the same id does not block the ge
   await agentRun(channel, t('2026-12-01T10:06:00Z'));
   assert.equal(commandStatus(real.record, channel.records(), { ackAuthors: ACK }).status, 'done');
 });
+
+// Two commands wait. While the first one runs, something changes in the channel.
+async function changedMeanwhile(change, options = {}) {
+  const channel = new MemoryChannel();
+  const at = (minute) => t(`2026-12-01T10:0${minute}:00Z`);
+  const issued = ['first', 'second'].map((id, i) => ({ kind: 'command', id, agent: AGENT, type: 'start', state: 'issued', issuedAt: at(i).toISOString(), package: id, ...(id === 'second' ? options : {}) }));
+  issued.forEach((record, i) => channel.post(COLAIB, renderRecord(record), at(i)));
+  const started = [];
+  const result = await checkpoint({
+    records: channel.records(), agent: AGENT, trusted: [COLAIB], ackAuthors: [AGENT_LOGIN], now: at(2), clock: () => at(5),
+    refresh: async () => channel.records(),
+    post: async (body) => channel.post(AGENT_LOGIN, body, at(3)),
+    safeStop: async () => 'WIP saved',
+    handlers: { start: async (command) => { started.push(command.id); change(channel, issued, at); } },
+  });
+  const states = (id) => channel.records().filter((r) => r.kind === 'ack' && r.id === id).map((r) => r.state);
+  return { started, result, states };
+}
+
+test('a command withdrawn while an earlier one runs is not started', async () => {
+  const { started, states } = await changedMeanwhile((channel, issued, at) => channel.post(COLAIB, renderRecord({ ...issued[1], state: 'withdrawn' }), at(4)));
+  assert.deepEqual(started, ['first']);
+  assert.deepEqual(states('second'), ['received', 'rejected']);
+});
+
+test('a stop that arrives while a command runs prevents the next one', async () => {
+  const { started, result, states } = await changedMeanwhile((channel, issued, at) => channel.post(COLAIB, renderRecord({ kind: 'command', id: 'halt', agent: AGENT, type: 'stop', state: 'issued', issuedAt: at(4).toISOString() }), at(4)));
+  assert.deepEqual(started, ['first']);
+  assert.equal(result.stopped, true);
+  assert.deepEqual(states('halt'), ['received', 'stopped']);
+});
+
+test('a command that expires while an earlier one runs is not started', async () => {
+  const { started, states } = await changedMeanwhile(() => {}, { expiresAt: '2026-12-01T10:04:00Z' });
+  assert.deepEqual(started, ['first']);
+  assert.deepEqual(states('second'), ['received', 'rejected']);
+});
+
+test('unchanged commands still run one after another', async () => {
+  assert.deepEqual((await changedMeanwhile(() => {})).started, ['first', 'second']);
+});

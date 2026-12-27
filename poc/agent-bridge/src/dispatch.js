@@ -23,7 +23,7 @@ function checkDispatchId(id) {
   if (!DISPATCH_ID_RE.test(id ?? '')) throw new Error('dispatchId must match [a-z0-9._:-], 3-81 chars');
 }
 
-export async function dispatchClaude({ routineId, token, text, dispatchId, ledger, dryRun = true, fetchImpl = globalThis.fetch }) {
+export async function dispatchClaude({ routineId, token, text, dispatchId, ledger, dryRun = true, fetchImpl = globalThis.fetch, timeoutMs = 30_000 }) {
   checkDispatchId(dispatchId);
   if (!ROUTINE_ID_RE.test(routineId ?? '')) throw new Error('routineId must look like trig_...');
   if (!text?.trim()) throw new Error('text is required');
@@ -43,9 +43,10 @@ export async function dispatchClaude({ routineId, token, text, dispatchId, ledge
       method: 'POST',
       headers: { ...ROUTINE_HEADERS, authorization: `Bearer ${token}` },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
-    // The request may or may not have reached the server. Do not retry automatically.
+    // Also after a timeout: the request may have reached the server. Do not retry automatically.
     ledger.update(dispatchId, { state: 'unknown', error: String(error.message ?? error) });
     return { state: 'unknown', entry: ledger.get(dispatchId) };
   }

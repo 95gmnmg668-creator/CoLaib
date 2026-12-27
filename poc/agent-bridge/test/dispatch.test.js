@@ -212,3 +212,19 @@ test('an incomplete legacy claim stays occupied and is readable as unknown', () 
   assert.equal(ledger.claim('interrupted', {}), false);
   assert.equal(ledger.get('interrupted').state, 'unknown');
 });
+
+test('a request that never answers stops as unknown and is not sent again', { timeout: 5_000 }, async () => {
+  let calls = 0;
+  const silent = (url, init) => new Promise((resolve, reject) => {
+    calls += 1;
+    const keepAlive = setTimeout(() => {}, 4_000);
+    init.signal.addEventListener('abort', () => { clearTimeout(keepAlive); reject(init.signal.reason); });
+  });
+  const ledger = tmpLedger();
+  const send = () => dispatchClaude({ routineId: routine, token: 't', text: 'go', dispatchId: 'd-silent', ledger, dryRun: false, fetchImpl: silent, timeoutMs: 20 });
+  assert.equal((await send()).state, 'unknown');
+  assert.equal((await send()).duplicate, true);
+  assert.equal(calls, 1);
+  const github = new GitHub({ fetchImpl: silent, allowWrite: true, writeAllowlist: ['example/demo'], writeTimeoutMs: 20 });
+  await assert.rejects(github.post('example/demo', '/x', {}), /timeout|aborted/i);
+});

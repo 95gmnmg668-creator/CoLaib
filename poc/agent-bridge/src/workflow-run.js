@@ -93,6 +93,7 @@ export async function dispatchRun({ github, repo, ref = 'main', dispatchId, ledg
       method: 'POST',
       headers: github.headers({ 'content-type': 'application/json' }),
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(github.writeTimeoutMs),
     });
   } catch (error) {
     ledger.update(dispatchId, { state: 'unknown', error: String(error.message ?? error) });
@@ -118,19 +119,38 @@ export async function dispatchRun({ github, repo, ref = 'main', dispatchId, ledg
   return { state, entry: ledger.get(dispatchId) };
 }
 
+const MAX_ARTIFACT_BYTES = 2 * 1024 * 1024; // expected: two tiny text files
+const DOWNLOAD_TIMEOUT_MS = 30_000;
+
+// Stops while downloading, so an unexpectedly large file never fills the memory.
+async function readLimited(response, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > limit) throw new Error(`artifact is larger than ${limit} bytes`);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 async function downloadArtifact(github, url, fetchImpl) {
   const doFetch = fetchImpl ?? github.fetch;
   // GitHub answers with a redirect to short-lived storage. Follow it manually and without the
   // Authorization header, so the token never leaves api.github.com.
-  const first = await doFetch(url, { headers: github.headers(), redirect: 'manual' });
+  const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
+  const first = await doFetch(url, { headers: github.headers(), redirect: 'manual', signal });
   let response = first;
   if (first.status >= 300 && first.status < 400) {
     const location = first.headers.get('location');
     if (!location) throw new Error('artifact redirect without location');
-    response = await doFetch(location, { redirect: 'follow' });
+    if (!URL.canParse(location) || new URL(location).protocol !== 'https:') {
+      throw new Error('artifact redirect is not a secure address');
+    }
+    response = await doFetch(location, { redirect: 'follow', signal });
   }
   if (!response.ok) throw new Error(`artifact download failed: ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
+  return readLimited(response, MAX_ARTIFACT_BYTES);
 }
 
 const stripFinalNewline = (text) => text.replace(/\r?\n$/, '');

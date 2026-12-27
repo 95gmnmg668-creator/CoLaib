@@ -9,7 +9,8 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     executablePath: process.env.COLAIB_CHROMIUM
   });
   try {
-    const page = await browser.newPage({ viewport: { width: 320, height: 420 } });
+    // The accessibility checker is injected, which the content security policy rightly blocks.
+    const page = await browser.newPage({ viewport: { width: 320, height: 420 }, bypassCSP: true });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(prototypeUrl);
@@ -462,7 +463,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       await fallback.close();
     }
     for (const withRecovery of [false, true]) {
-      const demo = await browser.newPage({ viewport: { width: 320, height: 420 } });
+      const demo = await browser.newPage({ viewport: { width: 320, height: 420 }, bypassCSP: true });
       await demo.clock.install();
       const url = new URL(prototypeUrl);
       url.searchParams.set('offline-signaal', withRecovery ? 'limiet-met-hersteltijd' : 'limiet');
@@ -570,7 +571,7 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       await demo.close();
     }
     // Sending back needs an explanation; the adjusted proposal returns with it, as plain text.
-    const sendBack = await browser.newPage({ viewport: { width: 320, height: 700 } });
+    const sendBack = await browser.newPage({ viewport: { width: 320, height: 700 }, bypassCSP: true });
     await sendBack.clock.install();
     await sendBack.goto(prototypeUrl);
     async function auditAnswers() {
@@ -655,7 +656,69 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       assert.equal(await blocked.getByText('Langste blokkade').count(), text ? 1 : 0);
       if (text) await blocked.getByText(text, { exact: true }).waitFor();
     }
+    // An unknown or failed task never looks like everything is fine.
+    for (const [state, text, symbol] of [
+      ['failed', 'Laatste taak mislukt', '!'], ['iets-nieuws', 'Status van een taak onbekend', '?'], [undefined, 'Status van een taak onbekend', '?'],
+      ['requested', 'Wacht op bevestiging', '○'], ['completed', 'Geen open acties of blokkades', '✓'],
+    ]) {
+      await blocked.getByLabel('CoLaib-statusbestand (JSON)').setInputFiles({
+        name: 'task.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+          ...snapshot, humanActions: [], blockers: [], results: [], executions: [{ agent: 'Codex', state }],
+        })),
+      });
+      await blocked.locator('.snapshot-card .project-status', { hasText: text }).waitFor();
+      assert.equal(await blocked.locator('.snapshot-card .symbol').textContent(), symbol, String(state));
+    }
     await blocked.close();
+    // The content security policy allows the app itself, also in the floating window, and nothing else.
+    const guarded = await browser.newPage({ viewport: { width: 800, height: 700 } });
+    const blockedByPolicy = [];
+    guarded.on('console', message => {
+      if (/Content Security Policy/i.test(message.text())) blockedByPolicy.push(message.text());
+    });
+    await guarded.goto(prototypeUrl);
+    await guarded.getByRole('button', { name: 'Groter bekijken' }).click();
+    assert.equal(await guarded.locator('#preview-pictures img').evaluate(image => image.decode().then(() => image.naturalWidth > 0)), true);
+    await guarded.getByRole('button', { name: 'Sluiten' }).click();
+    await guarded.locator('#float').click();
+    // waitForFunction needs eval in the page, which the policy blocks as well.
+    await guarded.evaluate(async () => {
+      while (documentPictureInPicture.window?.document.styleSheets.length !== 1) {
+        await new Promise(resolve => { setTimeout(resolve, 20); });
+      }
+    });
+    assert.equal(await guarded.evaluate(() => {
+      const opened = documentPictureInPicture.window;
+      return opened.getComputedStyle(opened.document.querySelector('.panel')).borderRadius;
+    }), '14px', 'the floating window keeps its styling');
+    await guarded.locator('#float-return').click();
+    // Set up only now: request interception would hold the stylesheet of the floating window.
+    await guarded.route('https://95gmnmg668-creator.github.io/CoLaib/snapshot.json', route => route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { ...snapshot, repo: '95gmnmg668-creator/CoLaib' },
+    }));
+    await guarded.getByText('Projectstatus laden', { exact: true }).click();
+    await guarded.getByRole('button', { name: 'Ververs CoLaib-status' }).click();
+    await guarded.getByText('Laatste gepubliceerde CoLaib-momentopname geladen.').waitFor();
+    assert.deepEqual(blockedByPolicy, []);
+    assert.deepEqual(await guarded.evaluate(async () => {
+      const script = document.createElement('script');
+      script.textContent = 'window.injected = true';
+      document.body.append(script);
+      const button = document.createElement('button');
+      button.setAttribute('onclick', 'window.injected = true');
+      document.body.append(button);
+      button.click();
+      const elsewhere = await fetch('https://example.com/').then(() => 'reached', () => 'blocked');
+      return [window.injected ?? false, elsewhere];
+    }), [false, 'blocked']);
+    assert.ok(blockedByPolicy.length >= 3);
+    await guarded.getByLabel('CoLaib-statusbestand (JSON)').setInputFiles({
+      name: 'too-many.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ ...snapshot, results: Array.from({ length: 1001 }, () => ({ what: 'x' })) })),
+    });
+    await guarded.getByText(/^Deze momentopname bevat meer dan 1000 onderdelen/).waitFor();
+    await guarded.close();
     const queues = await browser.newPage({ viewport: { width: 320, height: 420 } });
     await queues.clock.install();
     await queues.goto(prototypeUrl);
