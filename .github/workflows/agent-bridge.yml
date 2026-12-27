@@ -30,4 +30,4 @@ jobs:
         run: node --test tests/agent/*.test.mjs
       - name: Run the offline rehearsal
         working-directory: poc/agent-bridge
-        run: node scripts/rehearse-offline.js --request-id ci-rehearsal
+        run: node scripts/rehearse-offline.js --request-id ci-rehearsal --require-success

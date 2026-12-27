@@ -9,7 +9,7 @@ hooks:
     - matcher: Bash
       hooks:
         - type: command
-          command: node "$CLAUDE_PROJECT_DIR/.claude/hooks/test-agent-bash.mjs"
+          command: node "$CLAUDE_PROJECT_DIR/.claude/hooks/test-agent-bash.mjs" || exit 2
 ---
 
 You test CoLaib. You did not build the change and you do not repair it.

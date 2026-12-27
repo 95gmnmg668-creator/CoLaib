@@ -129,7 +129,8 @@ export async function checkpoint({ records, agent, trusted, ackAuthors, now = ne
   };
 
   if (plan.stop) return stop(plan, now);
-  for (const [index, command] of plan.process.entries()) {
+  for (const [index, planned] of plan.process.entries()) {
+    let command = planned;
     // Permission can change while the previous command ran: decide again just before acting.
     if (index > 0) {
       const at = clock();
@@ -139,8 +140,10 @@ export async function checkpoint({ records, agent, trusted, ackAuthors, now = ne
         for (const a of latest.acks.filter((a) => stopIds.includes(a.id))) await write(a);
         return stop(latest, at);
       }
-      if (!latest.process.some((c) => c.id === command.id)) {
-        for (const a of latest.acks.filter((a) => a.id === command.id)) await write(a);
+      // The latest version counts: it may have been changed as well as withdrawn.
+      command = latest.process.find((c) => c.id === planned.id);
+      if (!command) {
+        for (const a of latest.acks.filter((a) => a.id === planned.id)) await write(a);
         continue;
       }
     }

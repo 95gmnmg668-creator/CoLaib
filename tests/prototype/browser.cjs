@@ -669,6 +669,23 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       await blocked.locator('.snapshot-card .project-status', { hasText: text }).waitFor();
       assert.equal(await blocked.locator('.snapshot-card .symbol').textContent(), symbol, String(state));
     }
+    // A more urgent signal decides the status, but does not hide a failed or unknown task.
+    for (const [states, extra, text, warning] of [
+      [['running', 'failed'], {}, 'Bezig bij laatste signaal', '! Een taak is mislukt'],
+      [['running', 'iets-nieuws'], {}, 'Bezig bij laatste signaal', '? Status van een taak onbekend'],
+      [['failed'], { blockers: [{ what: 'Geen toegang' }] }, 'Geblokkeerd', '! Een taak is mislukt'],
+      [['running', 'completed'], {}, 'Bezig bij laatste signaal', null],
+    ]) {
+      await blocked.getByLabel('CoLaib-statusbestand (JSON)').setInputFiles({
+        name: 'tasks.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+          ...snapshot, humanActions: [], blockers: [], results: [], ...extra,
+          executions: states.map(state => ({ agent: 'Codex', state })),
+        })),
+      });
+      await blocked.locator('.snapshot-card .project-status', { hasText: text }).waitFor();
+      const signals = await blocked.locator('.snapshot-card .project-signal:not(.project-age)').allTextContents();
+      assert.deepEqual(signals, warning ? [warning] : [], states.join());
+    }
     await blocked.close();
     // The content security policy allows the app itself, also in the floating window, and nothing else.
     const guarded = await browser.newPage({ viewport: { width: 800, height: 700 } });

@@ -624,6 +624,14 @@ function snapshotState(snapshot) {
   return ['idle', 'Geen open acties of blokkades', '✓'];
 }
 
+// A failed or unknown task must stay visible when a more urgent signal decides the status.
+function taskWarning(snapshot, state) {
+  if (state === 'idle') return null;
+  if (snapshot.executions.some(item => item.state === 'failed')) return ['!', 'Een taak is mislukt'];
+  if (snapshot.executions.some(item => !executionLabels.has(item.state))) return ['?', 'Status van een taak onbekend'];
+  return null;
+}
+
 function createEvent(key, label, field, item) {
   const row = createElement('li');
   row.append(createElement('strong', '', key === 'executions' ? executionLabels.get(item.state) ?? label : label),
@@ -686,6 +694,12 @@ function createSnapshotEntry(snapshot) {
 
   const [state, stateText, symbol, symbolClass] = snapshotState(snapshot);
   const status = createElement('span', 'project-status', stateText);
+  const warning = taskWarning(snapshot, state);
+  if (warning) {
+    const mark = createElement('span', '', warning[0]);
+    mark.setAttribute('aria-hidden', 'true');
+    status.append(createElement('span', 'project-signal', mark, ' ' + warning[1]));
+  }
   if (snapshot.results.length) {
     const star = createElement('span', '', '✦');
     star.setAttribute('aria-hidden', 'true');

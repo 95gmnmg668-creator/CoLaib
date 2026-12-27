@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -72,4 +72,16 @@ test('Markdown report keeps missing receipt and an unknown send distinct', (t) =
   const reopened = report('timeout', 'success');
   assert.match(reopened, /Codex \| Onbekend \| Onbekend \| Onbekend \| 0/);
   assert.match(reopened, /niets opnieuw verstuurd/);
+});
+
+test('a required success fails when nothing was sent in this run or the outcome is unknown', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'colaib-offline-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const status = (id, scenario) => spawnSync(process.execPath, [
+    script, '--ledger', dir, '--request-id', id, '--scenario', scenario, '--require-success',
+  ]).status;
+  assert.equal(status('fresh', 'success'), 0);
+  assert.equal(status('fresh', 'success'), 1); // Only read back.
+  assert.equal(status('missing', 'no-receipt'), 1);
+  assert.equal(status('ambiguous', 'timeout'), 1);
 });

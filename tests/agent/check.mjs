@@ -1,8 +1,9 @@
 // Runs every existing check once and reports what happened, including what did not run.
 // Used by the test agent and by people: node tests/agent/check.mjs [--json]
 import { execFileSync, spawn } from 'node:child_process';
-import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -77,9 +78,11 @@ async function main() {
   const browser = join(root, 'tests/prototype');
   const bridgeTests = readdirSync(join(bridge, 'test')).filter((name) => name.endsWith('.test.js'))
     .map((name) => join('test', name));
+  // A new ledger for every run: an existing one would only read back an earlier result.
+  const ledger = mkdtempSync(join(tmpdir(), 'colaib-check-'));
   for (const [name, args, options] of [
     ['Agent-bridge', ['--test', ...bridgeTests], { cwd: bridge }],
-    ['Offline proef', ['scripts/rehearse-offline.js', '--request-id', 'test-agent'], { cwd: bridge }],
+    ['Offline proef', ['scripts/rehearse-offline.js', '--request-id', 'test-agent', '--ledger', ledger, '--require-success'], { cwd: bridge }],
     ['App in Chromium: bediening, toegankelijkheid, smal scherm', ['browser.cjs'], { cwd: browser, env }],
     ['App in Firefox: bediening, toegankelijkheid, smal scherm', ['firefox.cjs'], { cwd: browser, env }],
   ]) {
@@ -87,9 +90,10 @@ async function main() {
     report.checks.push({ name, outcome: outcome(result), seconds: result.seconds, output: result.output });
   }
   server.close();
+  rmSync(ledger, { recursive: true, force: true });
   process.stdout.write(process.argv.includes('--json') ? `${JSON.stringify(report, null, 2)}\n` : render(report));
   // Everything that did not pass, including what did not run, needs attention.
   process.exitCode = report.checks.every((check) => check.outcome === 'passed') ? 0 : 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
