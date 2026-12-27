@@ -53,6 +53,12 @@ below the projects.
    - Real projects do not show pictures yet; they link to the source. Which images may be loaded, and from where, needs a separate security decision.
 3. **Pulse with real data.** A blocker pulses when the snapshot itself confirms that it lasts longer than 30 minutes (`since`). Time that passes after the snapshot does not count.
 
+4. **A test is needed.** Trial: [`trial-needed-test.html`](trial-needed-test.html), simulated and not yet part of the app.
+   - Repeatable checks go to the test agent without asking, once the owner agreed to that. What needs judgement goes to the owner.
+   - When CoLaib does ask: Go uses the test agent, "Ik doe het zelf" opens the steps inside the action, with a link to what is tested. The steps and the screen fit side by side in Chrome's split view.
+   - "Werkt" needs every step ticked. "Er gaat iets mis" is always possible and needs a short description, which goes to the agent that builds.
+   - The test agent also says what it did not judge, so that green does not look like full approval.
+
 Answers are simulated. Real projects show no Go until CoLaib can prove that an answer comes from the owner (AD-9).
 
 To see the scenarios, add `?voorbeeld=keuze` to the prototype address for a choice.

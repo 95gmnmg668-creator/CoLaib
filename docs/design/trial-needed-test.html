@@ -1,0 +1,1705 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CoLaib · Projectoverzicht</title>
+  <style>
+:root {
+  color-scheme: dark;
+  font: 100%/1.5 system-ui, sans-serif;
+  color: #f2f4f4;
+  background: #101113;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+main { width: min(100% - 32px, 840px); margin: 0 auto; padding: 38px 0; }
+.intro { margin-bottom: 24px; }
+.brand { margin: 0 0 12px; font-size: .88rem; font-weight: 700; }
+.brand span { margin-inline-start: .65rem; color: #b8bdc2; font-weight: 400; }
+h1 { margin: 0; font-size: clamp(1.65rem, 5vw, 2.8rem); line-height: 1.12; letter-spacing: -.045em; }
+p { margin: 4px 0; }
+.intro > p:last-child, .detail, .empty { color: #b8bdc2; }
+select, button { font: inherit; color: inherit; background: #23262a; border: 1px solid #666d75; border-radius: 7px; }
+select { width: 100%; padding: 8px; }
+button { min-height: 32px; min-width: 32px; cursor: pointer; }
+:focus-visible { outline: 2px solid #f2f4f4; outline-offset: 3px; }
+.panel { border: 0; border-radius: 14px; background: #191b1e; overflow: hidden; }
+.panel-header { padding: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.panel-header h2 { margin: 0; font-size: 1.1rem; }
+.notice { display: grid; grid-template-columns: 26px minmax(0,1fr) auto; gap: 10px; padding: 11px 14px; background: #111315; }
+.notice:nth-child(even) { background: #1a1d20; }
+.symbol { grid-column: 1; grid-row: 1; display: grid; place-items: center; width: 24px; height: 24px; color: #e6e9ed; border-radius: 6px; background: #30343a; font-weight: 700; }
+.notice > div { grid-column: 2; grid-row: 1; }
+.kind { font-size: .75rem; font-weight: 700; color: #d3d8dd; }
+.notice h3 { margin: 0; font-size: .91rem; line-height: 1.32; }
+.detail { font-size: .78rem; overflow-wrap: anywhere; }
+.needs-owner .symbol { background: #c6ff59; color: #141619; }
+.empty { padding: 12px 14px 18px; border-top: 1px solid #3c4148; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (max-width: 620px) {
+  main { padding-top: 20px; }
+}
+
+[data-kind="blocker"] .symbol { background: #ffc97a; color: #141619; }
+
+/* Project dashboard */
+
+main.project-dashboard { max-width: 720px; }
+.project-dashboard .panel { margin-block: 18px; }
+.project-dashboard .notice { align-items: start; }
+.project-link {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-height: 36px;
+  border: 1px solid #ffc97a;
+  border-radius: 7px;
+  color: inherit;
+  text-decoration: none;
+}
+.needs-owner .project-link { border-color: #c6ff59; }
+.project { background: #191b1e; border-radius: 14px; }
+.project summary {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  min-height: 48px;
+  cursor: pointer;
+  list-style: none;
+}
+.project summary::-webkit-details-marker { display: none; }
+.project summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-inline: 5px;
+  border: solid #bfc5cb;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.project[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.project summary:focus-visible { outline-offset: -3px; }
+.project-dashboard .action-symbol { background: #c6ff59; color: #141619; }
+.project .blocker-symbol { background: #ffc97a; color: #141619; }
+.project.is-target summary { outline: 2px solid #f2f4f4; outline-offset: -3px; }
+
+.status-filters:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.status-filters button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  font-size: 1.1rem;
+}
+.status-filters button[aria-pressed="true"] {
+  border-color: #c6ff59;
+  background: #303824;
+  font-weight: 700;
+}
+
+.project-status { display: grid; gap: 3px; }
+.project-signal {
+  display: block;
+  color: #bfc5cb;
+  font-size: .78rem;
+}
+.project-signal.new-result > span { color: #8deafa; }
+.project-events {
+  margin: 0;
+  padding: 0 14px 12px 50px;
+  list-style: none;
+  color: #bfc5cb;
+  font-size: .83rem;
+}
+.project-events li + li { margin-top: 5px; }
+
+.project-list { display: grid; gap: 14px; }
+.project summary { padding: 14px; }
+.project summary h3 { margin: 0 0 3px; font-size: 1.1rem; }
+.project summary .symbol { align-self: start; }
+.project-events li { padding: 7px 9px; border-radius: 5px; background: #111315; }
+.project-events li:nth-child(even) { background: #1a1d20; }
+
+#projects-title { margin: 0 0 10px; font-size: 1.1rem; }
+
+.continue-action {
+  margin-block: 8px 0;
+  padding: 3px 10px;
+  border-color: #c6ff59;
+  font-size: .83rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .project summary::after { transition: transform 320ms ease-in-out; }
+  .project[open] .project-events { animation: reveal-events 380ms ease-out; }
+  .project.status-updated { animation: highlight-project 1000ms ease-in-out; }
+}
+
+@keyframes reveal-events {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes highlight-project {
+  0%, 30% { background-color: #303824; }
+  to { background-color: #191b1e; }
+}
+
+@property --time-left {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 100%;
+}
+
+.notice-resolved { --dismiss-delay: 6000; }
+.notice-resolved[hidden] { display: none; }
+.notice-resolved:not([hidden])::after {
+  content: '';
+  grid-column: 3;
+  grid-row: 1;
+  width: 15px;
+  height: 15px;
+  margin: 4px 3px 0;
+  border-radius: 50%;
+  background: conic-gradient(#8deafa var(--time-left), #40464c 0);
+  mask: radial-gradient(transparent 52%, #000 56%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .notice-resolved:not([hidden])::after {
+    animation: dismiss-countdown calc(var(--dismiss-delay) * 1ms) linear forwards;
+  }
+}
+
+@keyframes dismiss-countdown {
+  to { --time-left: 0%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .project-dashboard .notice-dismissing {
+    box-sizing: border-box;
+    overflow: hidden;
+    animation: dismiss-notice 420ms ease-in-out both;
+  }
+}
+
+@keyframes dismiss-notice {
+  from { height: var(--resolved-height); opacity: 1; }
+  45% { opacity: 0; }
+  to { height: 0; padding-block: 0; opacity: 0; }
+}
+
+.project-signal.project-age { color: #a0a8b0; }
+
+.pause-pulse { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .project-dashboard:has(:not([hidden]) > .long-block:not([hidden])) .pause-pulse {
+    display: grid;
+    place-items: center;
+    flex: 0 0 28px;
+    height: 28px;
+    color: #a0a8b0;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .project-dashboard:not(:has(.pause-pulse input:checked)) .long-block > .symbol {
+    animation: blocker-pulse 14s ease-in-out infinite;
+  }
+}
+
+@keyframes blocker-pulse {
+  0%, 9%, 100% { box-shadow: 0 0 0 0 rgb(255 201 122 / 0%); }
+  4.5% { box-shadow: 0 0 0 5px rgb(255 201 122 / 30%); }
+}
+
+.pause-pulse:hover { background: #23262a; }
+.pause-pulse:has(input:focus-visible) { outline: 2px solid #f2f4f4; }
+.pause-pulse > span {
+  box-sizing: border-box;
+  width: 9px;
+  height: 11px;
+  border-inline: 2px solid currentColor;
+}
+.pause-pulse input:checked + span {
+  width: 0;
+  height: 0;
+  border: 0;
+  border-block: 5px solid transparent;
+  border-left: 8px solid currentColor;
+}
+
+.window-button { padding: 3px 10px; font-size: .83rem; }
+
+.window-return-icon { display: none; }
+.dashboard-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.dashboard-toolbar .window-controls { margin-inline-start: auto; }
+.is-floating .intro,
+.is-floating .dashboard-toolbar { margin: 0; }
+.is-floating .intro .brand,
+.is-floating .window-label { display: none; }
+.is-floating .intro h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.is-floating .intro #window-feedback:empty { display: none; }
+.is-floating .window-return-icon { display: inline; }
+.is-floating .window-button,
+.is-floating .status-filters button {
+  width: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  font-size: .85rem;
+}
+.is-floating .status-filters:not([hidden]) { gap: 6px; }
+.is-floating .panel { margin-block: 10px 14px; }
+
+.window-controls { display: flex; align-items: center; gap: 6px; }
+.density-button[aria-pressed="true"] { border-color: #c6ff59; background: #303824; }
+.is-compact { padding-block: 6px; }
+.is-compact .panel { margin-block: 6px 9px; }
+.is-compact .panel-header { padding: 5px 8px; align-items: center; }
+.is-compact .panel-header h2,
+.is-compact #projects-title,
+.is-compact .project summary h3 { font-size: .9rem; }
+.is-compact #projects-title { margin-bottom: 5px; }
+.is-compact .notice,
+.is-compact .project summary {
+  grid-template-columns: 19px minmax(0, 1fr) auto;
+  gap: 6px;
+  padding: 5px 8px;
+}
+.is-compact .symbol { width: 18px; height: 18px; border-radius: 4px; font-size: .75rem; }
+.is-compact .project summary { min-height: 36px; }
+.is-compact .project-status { gap: 1px; font-size: .8rem; }
+.is-compact .project-list { gap: 5px; }
+.is-compact .project-events { padding: 0 8px 6px 33px; }
+.is-compact .project-events li { padding: 4px 6px; }
+.is-compact .project-link { width: 26px; min-height: 26px; }
+.is-compact .continue-action { margin-block-start: 4px; min-height: 26px; }
+.is-compact .next-step { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.is-compact .notice .kind { margin: 0 0 2px; }
+.is-compact .notice .kind,
+.is-compact .project summary h3 { line-height: 18px; }
+.is-compact .project summary { align-items: start; }
+.is-compact .project summary::after { margin-block-start: 5px; }
+.is-compact .notice .detail,
+.is-compact .project-status { line-height: 1.35; }
+
+/* Technical functions that the original design did not show. They stay out of the
+   overview: inside an opened project or in the closed panel below the projects. */
+.project-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 14px 14px 50px; }
+.project-tools button, .status-loader button { padding: 3px 10px; font-size: .83rem; }
+.project-tools button[aria-disabled="true"] { color: #b8bdc2; cursor: default; }
+.project-tools p:empty { display: none; }
+.is-compact .project-tools { padding: 0 8px 8px 33px; }
+
+.project summary h3, .notice h3, .project-status, .project-events { overflow-wrap: anywhere; }
+.project-events p { margin: 2px 0 0; }
+a:link, a:visited { color: inherit; }
+
+/* Uses the text colour: the wording carries the meaning. */
+.snapshot-error { display: block; font-size: .78rem; font-weight: 700; }
+
+.status-loader { margin-top: 14px; border-radius: 14px; background: #191b1e; font-size: .88rem; }
+.status-loader > summary { padding: 11px 14px; cursor: pointer; }
+.status-loader > div { padding: 0 14px 14px; }
+.status-loader .loader-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.status-loader input, .status-loader select { display: block; max-width: 100%; margin-top: 4px; }
+.status-loader select { padding: 6px; }
+.status-loader > div > div { margin-top: 10px; }
+
+#float-home button { padding: 3px 10px; margin-top: 8px; }
+
+/* Keeps enlarged text inside a narrow window (WCAG 1.4.4 and 1.4.10). */
+h1 { overflow-wrap: anywhere; }
+
+/* Answering an action. "Go" keeps the look of the original design. */
+.answer-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 4px; }
+.answer-buttons button { margin: 0; padding: 3px 10px; font-size: .83rem; }
+.answer-buttons button:disabled { border-color: #52575e; color: #a0a8b0; cursor: default; }
+.answer-options { display: grid; gap: 2px; margin-top: 6px; font-size: .85rem; }
+.answer-options label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; padding: 4px 0; cursor: pointer; }
+.answer-options input { width: 1rem; height: 1rem; margin: 3px 0 0; accent-color: #c6ff59; }
+.answer-options .detail { display: block; }
+.answer-form { margin-top: 8px; }
+.answer-form textarea { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; font: inherit; font-size: .85rem; color: inherit; background: #23262a; border: 1px solid #8b939b; border-radius: 7px; resize: vertical; }
+.answer-form .answer-error { color: #ffc97a; }
+.answer-error:empty { display: none; }
+.answer-buttons .is-pressed { background: #c6ff59; border-color: #c6ff59; color: #141619; cursor: default; }
+/* The countdown sits on top of the row, so that the text next to it never wraps differently. */
+.notice { position: relative; }
+.notice-resolved:not([hidden])::after { position: absolute; grid-area: auto; inset-block-start: 11px; inset-inline-end: 14px; }
+.is-compact .notice-resolved:not([hidden])::after { inset-block-start: 1px; inset-inline-end: 6px; }
+.notice-resolved.is-held::after { animation-play-state: paused !important; }
+.is-compact .answer-buttons, .is-compact .answer-options { margin-top: 4px; }
+.is-compact .answer-buttons button { margin: 0; min-height: 26px; }
+
+/* Shows what a visual decision is about, before the answer. */
+.preview { display: block; width: 100%; height: auto; border-radius: 6px; }
+.notice > div > div > .preview { max-width: 176px; margin-top: 8px; cursor: zoom-in; }
+.answer-options.has-previews { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; max-width: 420px; }
+/* Name, picture and advice share rows, so that the pictures line up for comparison. */
+.has-previews label { grid-row: span 3; grid-template-rows: subgrid; row-gap: 2px; }
+.has-previews label > span { display: contents; }
+.has-previews .detail { grid-area: 3 / 1 / auto / -1; }
+.has-previews .preview { grid-area: 2 / 1 / auto / -1; }
+.has-previews label:has(input:checked) .preview { outline: 2px solid #c6ff59; outline-offset: 2px; }
+.preview-toggle { min-height: 26px; padding: 2px 0; margin-top: 4px; background: none; border: 0; color: #d3d8dd; font-size: .78rem; text-decoration: underline; }
+.dossier img { display: block; width: 100%; height: auto; margin-block: 10px 28px; border-radius: 10px; }
+
+#preview-dialog {
+  width: min(100% - 16px, 1100px);
+  max-width: none;
+  max-height: calc(100% - 16px);
+  padding: 14px;
+  color: inherit;
+  background: #191b1e;
+  border: 1px solid #52575e;
+  border-radius: 14px;
+}
+#preview-dialog::backdrop { background: rgb(0 0 0 / 70%); }
+#preview-dialog header { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 12px; }
+#preview-dialog h2 { margin: 0; font-size: 1rem; line-height: 1.35; overflow-wrap: anywhere; }
+#preview-dialog button { flex: none; padding: 3px 10px; font-size: .83rem; }
+#preview-pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+#preview-pictures figure { margin: 0; }
+#preview-pictures figcaption { margin-bottom: 6px; font-size: .88rem; }
+
+/* Proef: test nodig */
+.test-frame { width: 100%; height: min(60vh, 520px); border: 0; border-radius: 8px; background: #f4f5f6; }
+.test-check { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; padding: 4px 0; font-size: .85rem; cursor: pointer; }
+.test-check input { width: 1rem; height: 1rem; margin: 3px 0 0; accent-color: #c6ff59; }
+.notice .test-check { margin-top: 4px; }
+.test-self ol { margin: 6px 0; padding: 0; list-style: none; }
+.test-self { margin-top: 8px; }
+.test-link { display: inline-block; padding: 4px 0; font-size: .85rem; }
+.answer-buttons button[hidden] { display: none; }
+</style>
+</head>
+<body>
+  <main class="project-dashboard" id="cockpit">
+    <header class="intro">
+      <p class="brand">CoLaib <span id="data-source">Fictieve gegevens</span></p>
+      <h1>Projectoverzicht</h1>
+      <div class="dashboard-toolbar">
+        <div class="status-filters" role="group" aria-label="Filter projecten op status" hidden>
+          <button type="button" data-filter="blocked" aria-pressed="false" aria-controls="project-list snapshot-projects" aria-label="Geblokkeerd" title="Geblokkeerd"><span aria-hidden="true">Ⅱ</span></button>
+          <button type="button" data-filter="running" aria-pressed="false" aria-controls="project-list snapshot-projects" aria-label="Bezig" title="Bezig"><span aria-hidden="true">▶</span></button>
+        </div>
+        <div class="window-controls">
+          <button class="window-button density-button" type="button" id="density" aria-label="Extra compacte weergave" aria-pressed="false" title="Extra compact weergeven"><span aria-hidden="true">≡</span></button>
+          <button class="window-button" type="button" id="float" aria-label="Klein venster" title="Klein venster"><span class="window-label">Klein venster</span><span class="window-return-icon" aria-hidden="true">↗</span></button>
+        </div>
+      </div>
+      <p class="detail" id="float-status" role="status"></p>
+    </header>
+    <p class="sr-only" id="filter-feedback" role="status"></p>
+
+    <section class="panel" aria-labelledby="attention-title">
+      <header class="panel-header">
+        <h2 id="attention-title" tabindex="-1">Jouw aandacht</h2>
+        <label class="pause-pulse" title="Puls pauzeren"><input type="checkbox" class="sr-only" aria-label="Puls pauzeren"><span aria-hidden="true"></span></label>
+      </header>
+      <div id="example-attention" data-example-content>
+        <article class="notice" id="blocker" data-kind="blocker">
+          <span class="symbol" aria-hidden="true">Ⅱ</span>
+          <div><p class="kind">Nova · Geblokkeerd</p><h3>Bevestig toegang tot de testomgeving</h3></div>
+          <a class="project-link" href="#nova" aria-label="Bekijk Nova"><span aria-hidden="true">↗</span></a>
+        </article>
+        <article class="notice" id="offline-limit" data-kind="blocker" hidden>
+          <span class="symbol" aria-hidden="true">Ⅱ</span>
+          <div>
+            <p class="kind">Atlas · Geblokkeerd (gesimuleerd)</p>
+            <h3>Codex · Gebruikslimiet bereikt</h3>
+            <p class="detail" id="offline-recovery" hidden>Gemelde hersteltijd <time></time></p>
+          </div>
+        </article>
+      </div>
+      <div id="snapshot-attention" data-loaded-content hidden></div>
+      <p class="empty" id="attention-empty" hidden>Geen open acties of blokkades.</p>
+    </section>
+
+    <section aria-labelledby="projects-title">
+      <h2 id="projects-title">Projecten</h2>
+      <div class="project-list" id="project-list" data-example-content>
+        <details class="project" id="atlas" data-status="decision">
+          <summary><span class="symbol action-symbol" aria-hidden="true">!</span><div><h3>Atlas</h3><span class="project-status"><span id="offline-status" role="status">Wacht op jouw besluit</span><span class="project-signal project-age" id="offline-last-signal" hidden>Laatste gesimuleerde signaal om <time></time></span><span class="project-signal new-result"><span aria-hidden="true">✦</span> Nieuw resultaat</span></span></div></summary>
+          <ul class="project-events">
+            <li data-result="new"><strong>Nieuw resultaat</strong> · Zoekproef afgerond door Codex.</li>
+            <li><strong>Gezien</strong> · Ontwerpnotitie gelezen.</li>
+            <li id="atlas-pending-decision"><strong>Actie nodig</strong> · Geef akkoord op de voorgestelde indeling.</li>
+            <li data-result="new"><strong>Nieuw resultaat</strong> · Codex heeft de mobiele weergave getest.</li>
+            <li><strong>In wachtrij</strong> · Toetsenbordcontrole van de gekozen indeling.</li>
+          </ul>
+          <div class="project-tools">
+            <button type="button" id="ack" data-acknowledge>Markeer resultaten als gezien</button>
+            <button type="button" data-queue-project="atlas" aria-label="Wachtrij pauzeren van Atlas">Wachtrij pauzeren</button>
+            <a class="detail" id="action-source" href="https://github.com/95gmnmg668-creator/CoLaib/blob/main/prototype/atlas-ontwerp.html" target="_blank" rel="noopener">Ontwerpdossier Atlas (nieuw tabblad)</a>
+            <p class="detail" data-acknowledge-status role="status"></p>
+            <p class="detail" data-queue-status role="status"></p>
+          </div>
+        </details>
+        <details class="project" id="nova" data-status="blocked" data-confirmed-blocked-minutes="42">
+          <summary><span class="symbol blocker-symbol" aria-hidden="true">Ⅱ</span><div><h3>Nova</h3><span class="project-status">Geblokkeerd door ontbrekende toegang<span class="project-signal project-age">Sinds <time datetime="PT42M">42 min</time></span></span></div></summary>
+          <ul class="project-events">
+            <li><strong>Verouderd</strong> · Laatste volledige momentopname 38 minuten geleden. De toegangsblokkade is zojuist opnieuw bevestigd.</li>
+            <li><strong>Mislukt</strong> · Laatste poging om de testomgeving te openen.</li>
+            <li><strong>Onbekend</strong> · Claude heeft de retry nog niet bevestigd.</li>
+            <li><strong>Geblokkeerd</strong> · Claude wacht op toegang tot de testomgeving.</li>
+            <li><strong>Gezien</strong> · Verslag van de vorige browsertest gelezen.</li>
+            <li><strong>In wachtrij</strong> · Nieuwe browsertest zodra de toegang werkt.</li>
+          </ul>
+          <div class="project-tools">
+            <button type="button" data-queue-project="nova" aria-label="Wachtrij pauzeren van Nova">Wachtrij pauzeren</button>
+            <p class="detail" data-queue-status role="status"></p>
+          </div>
+        </details>
+        <details class="project" id="orion" data-status="running">
+          <summary><span class="symbol" aria-hidden="true">▶</span><div><h3>Orion</h3><span class="project-status">Bezig bij laatste signaal<span class="project-signal"><span aria-hidden="true">○</span> 1 taak in wachtrij</span></span></div></summary>
+          <ul class="project-events">
+            <li><strong>Bezig bij laatste signaal</strong> · Codex controleerde 4 minuten geleden de bronlinks.</li>
+            <li><strong>In wachtrij</strong> · Samenvatting van de broncontrole.</li>
+            <li><strong>Gestopt</strong> · Vorige offline proef beëindigd.</li>
+            <li data-result="new"><strong>Nieuw resultaat</strong> · Claude heeft de bronlijst opgeschoond.</li>
+            <li><strong>Mislukt</strong> · De export kon het statusbestand niet opslaan.</li>
+            <li><strong>Onbekend</strong> · Geen ontvangstbevestiging voor de volgende opdracht.</li>
+          </ul>
+          <div class="project-tools">
+            <button type="button" data-acknowledge>Markeer resultaten als gezien</button>
+            <button type="button" data-queue-project="orion" aria-label="Wachtrij pauzeren van Orion">Wachtrij pauzeren</button>
+            <p class="detail" data-acknowledge-status role="status"></p>
+            <p class="detail" data-queue-status role="status"></p>
+          </div>
+        </details>
+      </div>
+      <div class="project-list" id="snapshot-projects" data-loaded-content hidden></div>
+    </section>
+
+    <details class="status-loader">
+      <summary>Projectstatus laden</summary>
+      <div>
+        <p class="loader-actions">
+          <button id="snapshot-refresh" type="button">Ververs CoLaib-status</button>
+          <button id="snapshot-example" type="button">Laad voorbeeldstatus</button>
+        </p>
+        <label for="snapshot-file">CoLaib-statusbestand (JSON)</label>
+        <input id="snapshot-file" type="file" accept=".json,application/json" aria-describedby="snapshot-status">
+        <div id="snapshot-project-choice" hidden>
+          <label for="snapshot-select">Geladen project</label>
+          <select id="snapshot-select" aria-describedby="snapshot-status">
+            <option value="" disabled>Kies een geladen project</option>
+          </select>
+        </div>
+        <p id="snapshot-status" role="status"></p>
+      </div>
+    </details>
+    <dialog id="preview-dialog" aria-labelledby="preview-title">
+      <header>
+        <h2 id="preview-title"></h2>
+        <button type="button" id="preview-close">Sluiten</button>
+      </header>
+      <div id="preview-pictures"></div>
+    </dialog>
+  </main>
+  <main class="project-dashboard" id="float-home" hidden>
+    <p>CoLaib staat in het kleine venster.</p>
+    <button type="button" id="float-return">Terug naar normaal venster</button>
+  </main>
+<template id="testscherm">
+  <main class="testscherm">
+    <p class="proef">Testscherm voor de CoLaib-proef · fictieve gegevens</p>
+    <h1>Zoek een dienst</h1>
+    <label for="zoek">Zoeken</label>
+    <input id="zoek" type="search" autocomplete="off">
+    <div role="group" aria-label="Dag" class="dagen">
+      <button type="button" aria-pressed="true" data-dag="">Alle dagen</button>
+      <button type="button" aria-pressed="false" data-dag="Zaterdag">Zaterdag</button>
+      <button type="button" aria-pressed="false" data-dag="Zondag">Zondag</button>
+    </div>
+    <ul id="diensten">
+      <li data-dag="Zaterdag"><strong>Koffie schenken</strong><span>Zaterdag 10:00 · Buurthuis Noord</span></li>
+      <li data-dag="Zaterdag"><strong>Wandelmaatje</strong><span>Zaterdag 13:30 · Park Oost</span></li>
+      <li data-dag="Zondag"><strong>Taalhulp</strong><span>Zondag 11:00 · Bibliotheek</span></li>
+      <li data-dag="Zondag"><strong>Soep koken</strong><span>Zondag 16:00 · Centrum</span></li>
+    </ul>
+  </main>
+  <style>
+    :root { color-scheme: light; background: #f4f5f6; color: #1d2024; }
+    body { background: #f4f5f6; }
+    main.testscherm { width: min(100% - 32px, 560px); }
+    .testscherm h1 { font-size: 1.7rem; letter-spacing: -.02em; margin-bottom: 16px; }
+    .proef { font-size: .82rem; color: #52575e; margin-bottom: 10px; }
+    .testscherm input { display: block; width: 100%; padding: 10px 12px; font: inherit; color: inherit; background: #fff; border: 1px solid #6b727a; border-radius: 8px; }
+    .testscherm button { padding: 6px 12px; color: inherit; background: #fff; }
+    .testscherm button[aria-pressed="true"] { background: #1d2024; color: #fff; }
+    .testscherm :focus-visible { outline-color: #1d2024; }
+    .dagen { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+    .testscherm ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+    .testscherm li { display: grid; padding: 12px; background: #fff; border: 1px solid #cfd3d7; border-radius: 8px; }
+    .testscherm li span { font-size: .88rem; color: #52575e; }
+  </style>
+</template>
+<script>
+if (new URLSearchParams(location.search).get('scherm') === 'test') startTestScreen();
+else startCoLaib();
+
+function startTestScreen() {
+  const screen = document.querySelector('#testscherm').content;
+  document.body.replaceChildren(screen);
+  document.title = 'Testscherm · Zoek een dienst';
+  const zoek = document.querySelector('#zoek');
+  let dag = '';
+  const filter = () => {
+    for (const li of document.querySelectorAll('#diensten li')) {
+      li.hidden = !li.textContent.toLowerCase().includes(zoek.value.trim().toLowerCase()) || (dag && li.dataset.dag !== dag);
+    }
+  };
+  zoek.addEventListener('input', filter);
+  for (const knop of document.querySelectorAll('.dagen button')) knop.addEventListener('click', () => {
+    dag = knop.dataset.dag;
+    for (const k of document.querySelectorAll('.dagen button')) k.setAttribute('aria-pressed', String(k === knop));
+    filter();
+  });
+}
+
+function startCoLaib() {
+'use strict';
+
+const dashboard = document.querySelector('#cockpit');
+const home = dashboard.parentElement;
+const floatHome = document.querySelector('#float-home');
+const floatButton = dashboard.querySelector('#float');
+const densityButton = dashboard.querySelector('#density');
+const windowStatus = dashboard.querySelector('#float-status');
+const attentionTitle = dashboard.querySelector('#attention-title');
+const attentionEmpty = dashboard.querySelector('#attention-empty');
+
+/* Overview: filters, attention and projects */
+
+const filters = dashboard.querySelector('.status-filters');
+const filterButtons = [...filters.querySelectorAll('button')];
+const filterFeedback = dashboard.querySelector('#filter-feedback');
+// Projects that wait for the owner, or have nothing open, are always visible.
+const selectedStatuses = new Set(['decision', 'idle']);
+
+function renderFilters() {
+  for (const button of filterButtons) {
+    button.setAttribute('aria-pressed', String(selectedStatuses.has(button.dataset.filter)));
+  }
+  let visible = 0;
+  for (const project of dashboard.querySelectorAll('.project')) {
+    project.hidden = !selectedStatuses.has(project.dataset.status);
+    if (!project.hidden && !project.parentElement.hidden) visible += 1;
+  }
+  filterFeedback.textContent = visible === 1 ? '1 project zichtbaar.' : visible + ' projecten zichtbaar.';
+}
+
+function renderAttentionEmpty() {
+  attentionEmpty.hidden = [...dashboard.querySelectorAll('.notice')]
+    .some(notice => !notice.hidden && !notice.parentElement.hidden);
+}
+
+for (const button of filterButtons) {
+  button.addEventListener('click', () => {
+    const status = button.dataset.filter;
+    if (!selectedStatuses.delete(status)) selectedStatuses.add(status);
+    renderFilters();
+  });
+}
+
+// Handled in script: a fragment link would leave the page inside the floating window.
+dashboard.addEventListener('click', event => {
+  const link = event.target.closest('.project-link');
+  if (!link) return;
+  event.preventDefault();
+  const project = dashboard.querySelector(link.getAttribute('href'));
+  selectedStatuses.add(project.dataset.status);
+  renderFilters();
+  dashboard.querySelector('.project.is-target')?.classList.remove('is-target');
+  project.classList.add('is-target');
+  project.scrollIntoView({ block: 'nearest' });
+  project.querySelector('summary').focus({ preventScroll: true });
+});
+
+// Only a confirmed duration counts, never the time that passed after the last observation.
+const longBlockMinutes = 30;
+for (const link of dashboard.querySelectorAll('.notice[data-kind="blocker"] .project-link')) {
+  const project = dashboard.querySelector(link.getAttribute('href'));
+  link.closest('.notice').classList.toggle('long-block',
+    project.dataset.status === 'blocked' && Number(project.dataset.confirmedBlockedMinutes) > longBlockMinutes);
+}
+
+const pauseControl = dashboard.querySelector('.pause-pulse input');
+function updatePulseTooltip() {
+  pauseControl.closest('label').title = pauseControl.checked ? 'Puls hervatten' : 'Puls pauzeren';
+}
+pauseControl.addEventListener('change', updatePulseTooltip);
+window.addEventListener('pageshow', updatePulseTooltip);
+
+densityButton.addEventListener('click', () => {
+  const compact = dashboard.classList.toggle('is-compact');
+  densityButton.setAttribute('aria-pressed', String(compact));
+  densityButton.title = compact ? 'Ruimer weergeven' : 'Extra compact weergeven';
+});
+
+for (const button of dashboard.querySelectorAll('[data-acknowledge]')) {
+  const project = button.closest('.project');
+  button.addEventListener('click', () => {
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    for (const result of project.querySelectorAll('[data-result="new"]')) {
+      result.dataset.result = 'seen';
+      result.querySelector('strong').textContent = 'Gezien';
+    }
+    const signal = project.querySelector('.new-result');
+    if (signal) signal.hidden = true;
+    project.querySelector('[data-acknowledge-status]').textContent = 'Gezien; geen goedkeuring gegeven.';
+    button.setAttribute('aria-disabled', 'true');
+  });
+}
+
+/* Simulated Go. No agent is started; every agent status after Go says so. */
+
+const atlas = dashboard.querySelector('#atlas');
+const atlasSymbol = atlas.querySelector('.symbol');
+const offlineStatus = dashboard.querySelector('#offline-status');
+const offlineLastSignal = dashboard.querySelector('#offline-last-signal');
+const offlineSignalTime = offlineLastSignal.querySelector('time');
+const offlineScenario = new URLSearchParams(window.location.search).get('offline-signaal');
+// The fixture uses seconds so that a tester can observe each state in one short pass.
+const offlineSignalTimeout = 12000;
+
+const atlasQueueButton = dashboard.querySelector('[data-queue-project="atlas"]');
+let offlineDispatchPending = false;
+let offlineDispatchTimer;
+
+for (const button of dashboard.querySelectorAll('[data-queue-project]')) {
+  const project = button.closest('.project');
+  const name = project.querySelector('h3').textContent;
+  const message = project.querySelector('[data-queue-status]');
+
+  button.addEventListener('click', () => {
+    const paused = button.toggleAttribute('data-paused');
+    button.textContent = paused ? 'Wachtrij hervatten' : 'Wachtrij pauzeren';
+    button.setAttribute('aria-label', button.textContent + ' van ' + name);
+    message.textContent = paused ? 'Wachtrij gepauzeerd (gesimuleerd)' : 'Wachtrij hervat (gesimuleerd)';
+
+    if (button === atlasQueueButton && offlineDispatchPending) scheduleSimulatedDispatch();
+  });
+}
+
+function setAtlasStatus(text, symbol, status = 'running') {
+  offlineStatus.textContent = text;
+  atlasSymbol.textContent = symbol;
+  atlasSymbol.classList.toggle('action-symbol', status === 'decision');
+  atlasSymbol.classList.toggle('blocker-symbol', status === 'blocked');
+  atlas.dataset.status = status;
+}
+
+function recordSimulatedStart() {
+  const receivedAt = new Date();
+  offlineSignalTime.dateTime = receivedAt.toISOString();
+  offlineSignalTime.textContent = receivedAt.toLocaleTimeString('nl-NL');
+  offlineLastSignal.hidden = false;
+  setAtlasStatus('Codex werkt de indeling uit (gesimuleerd)', '▶');
+  window.setTimeout(() => {
+    setAtlasStatus('Actuele status onbekend (gesimuleerd signaal verouderd)', '?');
+  }, offlineSignalTimeout);
+}
+
+function showSimulatedAgentSignal() {
+  if (offlineScenario !== 'limiet' && offlineScenario !== 'limiet-met-hersteltijd') {
+    recordSimulatedStart();
+    return;
+  }
+
+  const notice = dashboard.querySelector('#offline-limit');
+  if (offlineScenario === 'limiet-met-hersteltijd') {
+    const recovery = notice.querySelector('#offline-recovery');
+    const time = recovery.querySelector('time');
+    const recoveryAt = new Date(Date.now() + 15 * 60 * 1000);
+    time.dateTime = recoveryAt.toISOString();
+    time.textContent = recoveryAt.toLocaleTimeString('nl-NL');
+    recovery.hidden = false;
+  }
+  notice.hidden = false;
+  setAtlasStatus('Uitwerken van het zoekscherm wacht op Codex · Gebruikslimiet bereikt (gesimuleerd)', 'Ⅱ', 'blocked');
+  selectedStatuses.add('blocked');
+  renderFilters();
+  renderAttentionEmpty();
+}
+
+function scheduleSimulatedDispatch() {
+  window.clearTimeout(offlineDispatchTimer);
+  if (atlasQueueButton.hasAttribute('data-paused')) {
+    setAtlasStatus('Taak wacht in gepauzeerde wachtrij (gesimuleerd)', '○');
+    return;
+  }
+  setAtlasStatus('Wacht op bevestiging (gesimuleerd)', '○');
+  offlineDispatchTimer = window.setTimeout(() => {
+    offlineDispatchPending = false;
+    if (offlineScenario === 'uitblijft') {
+      window.setTimeout(() => {
+        setAtlasStatus('Actuele status onbekend (geen gesimuleerd signaal ontvangen)', '?');
+      }, offlineSignalTimeout);
+    } else {
+      window.setTimeout(showSimulatedAgentSignal, 1800);
+    }
+  }, 1200);
+}
+
+/* Answering an action: approve, choose or send back. The answer leaves after the countdown,
+   so that it can still be undone. */
+
+const attentionList = dashboard.querySelector('#example-attention');
+const pendingDecision = atlas.querySelector('#atlas-pending-decision');
+let questionCount = 0;
+
+function createButton(label, className) {
+  const button = createElement('button', className, label);
+  button.type = 'button';
+  return button;
+}
+
+// Calls onSend when the time is up. Keyboard focus on `undo` or an open picture holds the countdown.
+function startCountdown(row, undo, onSend) {
+  row.classList.add('notice-resolved');
+  let remaining = Number(window.getComputedStyle(row).getPropertyValue('--dismiss-delay'));
+  let last = Date.now();
+  const timer = window.setInterval(() => {
+    const now = Date.now();
+    const held = previewDialog.open || undo.ownerDocument.activeElement === undo;
+    row.classList.toggle('is-held', held);
+    if (!held) remaining -= now - last;
+    last = now;
+    if (remaining > 0) return;
+    stop();
+    onSend();
+  }, 100);
+  function stop() {
+    window.clearInterval(timer);
+    row.classList.remove('is-held');
+  }
+  return () => {
+    stop();
+    row.classList.remove('notice-resolved');
+  };
+}
+
+async function removeSettled(row) {
+  if (row.contains(row.ownerDocument.activeElement)) attentionTitle.focus({ preventScroll: true });
+  row.style.setProperty('--resolved-height', row.getBoundingClientRect().height + 'px');
+  row.classList.add('notice-dismissing');
+  await Promise.allSettled(row.getAnimations().map(animation => animation.finished));
+  row.remove();
+  renderAttentionEmpty();
+  atlas.classList.add('status-updated');
+}
+
+function createPreview({ src, alt }) {
+  const image = createElement('img', 'preview');
+  image.src = src;
+  image.alt = alt;
+  image.width = 320;
+  image.height = 200;
+  return image;
+}
+
+// Pictures open in an overlay, so the overview behind it does not move.
+const previewDialog = dashboard.querySelector('#preview-dialog');
+
+function openPreviews(title, pictures) {
+  previewDialog.querySelector('#preview-title').textContent = title;
+  previewDialog.querySelector('#preview-pictures').replaceChildren(...pictures.map(({ label, preview }) =>
+    createElement('figure', '', ...(label ? [createElement('figcaption', '', label)] : []), createPreview(preview))));
+  previewDialog.showModal();
+}
+
+previewDialog.querySelector('#preview-close').addEventListener('click', () => previewDialog.close());
+// Only the backdrop reports the dialog itself as the clicked element.
+previewDialog.addEventListener('click', event => {
+  if (event.target === previewDialog) previewDialog.close();
+});
+
+// question: { kind, title, next, preview?, options? }. A preview shows what the decision is about. onAnswer receives { decision, option, text } once it is sent.
+function askOwner(question, onAnswer) {
+  const id = 'question-' + (questionCount += 1);
+  atlas.classList.remove('status-updated');
+  const symbol = createSymbol('!');
+  const kind = createElement('p', 'kind', 'Atlas · ' + question.kind);
+  const title = createElement('h3', '', question.title);
+  title.id = id + '-title';
+  const next = createElement('p', 'detail next-step', question.next);
+  next.id = id + '-next';
+  const go = createButton('Go', 'continue-action');
+  go.setAttribute('aria-describedby', next.id);
+  const decline = createButton(question.options ? 'Geen van deze' : 'Niet akkoord', 'decline-action');
+  const buttons = createElement('div', 'answer-buttons', go, decline);
+
+  const options = createElement('div', 'answer-options');
+  options.setAttribute('role', 'radiogroup');
+  options.setAttribute('aria-labelledby', title.id);
+  let chosen = null;
+  for (const option of question.options ?? []) {
+    const input = createElement('input');
+    input.type = 'radio';
+    input.name = id;
+    input.addEventListener('change', () => {
+      chosen = option;
+      go.disabled = false;
+    });
+    const text = createElement('span', '', option.label);
+    if (option.advice) text.append(createElement('span', 'detail', 'Advies: ' + option.advice));
+    if (option.preview) text.append(createPreview(option.preview));
+    options.append(createElement('label', '', input, text));
+  }
+  options.hidden = !question.options;
+  // The advice is visible but never chosen in advance.
+  go.disabled = Boolean(question.options);
+
+  const pictures = question.preview ? [{ preview: question.preview }]
+    : (question.options ?? []).filter(option => option.preview);
+  options.classList.toggle('has-previews', Boolean(question.options && pictures.length));
+  const enlarge = createButton('Groter bekijken', 'preview-toggle');
+  enlarge.setAttribute('aria-haspopup', 'dialog');
+  enlarge.hidden = !pictures.length;
+  enlarge.addEventListener('click', () => openPreviews(question.title, pictures));
+  const preview = createElement('div', '', ...(question.preview ? [createPreview(question.preview)] : []));
+  preview.hidden = !question.preview;
+  // Clicking the picture is a shortcut; the button does the same for keyboard and screen reader.
+  preview.addEventListener('click', () => enlarge.click());
+
+  const field = createElement('textarea');
+  field.id = id + '-reason';
+  field.rows = 2;
+  const label = createElement('label', 'detail', 'Wat moet er anders?');
+  label.htmlFor = field.id;
+  const error = createElement('p', 'detail answer-error');
+  error.id = id + '-error';
+  error.setAttribute('role', 'alert');
+  const send = createButton('Stuur terug', 'decline-action');
+  const cancel = createButton('Annuleer', 'decline-action');
+  const form = createElement('div', 'answer-form', label, field, error,
+    createElement('div', 'answer-buttons', send, cancel));
+  form.hidden = true;
+
+  const announcement = createElement('p', 'sr-only');
+  announcement.setAttribute('role', 'status');
+  const row = createElement('article', 'notice needs-owner', symbol,
+    createElement('div', '', kind, title, next, preview, options, enlarge, buttons, form, announcement));
+  let settled = false;
+
+  function closeForm() {
+    if (settled) return;
+    form.hidden = true;
+    buttons.hidden = false;
+    decline.focus();
+  }
+  decline.addEventListener('click', () => {
+    form.hidden = false;
+    buttons.hidden = true;
+    field.focus();
+  });
+  cancel.addEventListener('click', closeForm);
+  form.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeForm();
+  });
+  field.addEventListener('input', () => {
+    error.textContent = '';
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+  });
+
+  // The question stays in place while the answer can be undone: the used button stays pressed and
+  // the button next to it becomes "Ongedaan maken", so nothing moves and a double click is harmless.
+  function settle(answer, view, pressed, other) {
+    settled = true;
+    row.classList.remove('needs-owner');
+    symbol.textContent = view.symbol;
+    kind.textContent = 'Atlas · ' + view.kind;
+    announcement.textContent = view.announce + '. Dit wordt zo verstuurd. Je kunt het nog ongedaan maken.';
+    pressed.setAttribute('aria-disabled', 'true');
+    pressed.classList.add('is-pressed');
+    field.readOnly = true;
+    options.inert = true;
+    const undo = createButton('Ongedaan maken', 'decline-action');
+    other.replaceWith(undo);
+
+    const cancelCountdown = startCountdown(row, undo, () => {
+      removeSettled(row);
+      onAnswer(answer);
+    });
+    undo.addEventListener('click', () => {
+      cancelCountdown();
+      settled = false;
+      row.classList.add('needs-owner');
+      symbol.textContent = '!';
+      kind.textContent = 'Atlas · ' + question.kind;
+      announcement.textContent = 'Ongedaan gemaakt. Er is niets verstuurd.';
+      pressed.removeAttribute('aria-disabled');
+      pressed.classList.remove('is-pressed');
+      field.readOnly = false;
+      options.inert = false;
+      undo.replaceWith(other);
+      pressed.focus();
+    });
+  }
+
+  go.addEventListener('click', () => {
+    if (settled) return;
+    if (chosen) settle({ decision: 'choose', option: chosen }, {
+      symbol: '✓', kind: 'Keuze gemaakt', announce: 'Gekozen: ' + chosen.label,
+    }, go, decline);
+    else settle({ decision: 'approve' }, { symbol: '✓', kind: 'Akkoord gegeven', announce: 'Akkoord gegeven' }, go, decline);
+  });
+
+  send.addEventListener('click', () => {
+    if (settled) return;
+    const text = field.value.trim();
+    if (!text) {
+      error.textContent = 'Schrijf kort wat er anders moet. Zonder toelichting moet de agent raden.';
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', error.id);
+      field.focus();
+      return;
+    }
+    settle({ decision: 'decline', text }, { symbol: '↩', kind: 'Teruggestuurd', announce: 'Teruggestuurd' }, send, cancel);
+  });
+
+  attentionList.prepend(row);
+  renderAttentionEmpty();
+}
+
+function recordDecision(label, text) {
+  pendingDecision.replaceChildren(createElement('strong', '', label), ' · ' + text);
+}
+
+const atlasPreviews = {
+  compact: { src: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjAwIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idCI+PHRpdGxlIGlkPSJ0Ij5Db21wYWN0ZSBpbmRlbGluZzogdmlqZiBkaWVuc3RlbiBvbmRlciBlbGthYXIgaW4gc21hbGxlIHJpamVuPC90aXRsZT4KPHJlY3Qgd2lkdGg9IjMyMCIgaGVpZ2h0PSIyMDAiIGZpbGw9IiNmNGY1ZjYiLz4KPGcgZm9udC1mYW1pbHk9InN5c3RlbS11aSwgc2Fucy1zZXJpZiIgZmlsbD0iIzIzMjYyYSI+Cjx0ZXh0IHg9IjE0IiB5PSIyMiIgZm9udC1zaXplPSIxMiIgZm9udC13ZWlnaHQ9IjcwMCI+Wm9layBlZW4gZGllbnN0PC90ZXh0Pgo8cmVjdCB4PSIxNCIgeT0iMzAiIHdpZHRoPSIyOTIiIGhlaWdodD0iMjIiIHJ4PSI2IiBmaWxsPSIjZmZmIiBzdHJva2U9IiM4YjkzOWIiLz4KPGNpcmNsZSBjeD0iMjYiIGN5PSI0MSIgcj0iNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTI1NzVlIiBzdHJva2Utd2lkdGg9IjEuNSIvPjxwYXRoIGQ9Im0yOSA0NCAzIDMiIHN0cm9rZT0iIzUyNTc1ZSIgc3Ryb2tlLXdpZHRoPSIxLjUiLz4KPHRleHQgeD0iMzgiIHk9IjQ1IiBmb250LXNpemU9IjkiIGZpbGw9IiM1MjU3NWUiPkJpanZvb3JiZWVsZDogemF0ZXJkYWcsIGJ1dXJ0aHVpczwvdGV4dD4KPHJlY3QgeD0iMTQiIHk9IjYwIiB3aWR0aD0iMjkyIiBoZWlnaHQ9IjIzIiByeD0iNSIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjY2ZkM2Q3Ii8+PHRleHQgeD0iMjIiIHk9Ijc1IiBmb250LXNpemU9IjkuNSIgZm9udC13ZWlnaHQ9IjcwMCI+S29mZmllIHNjaGVua2VuPC90ZXh0Pjx0ZXh0IHg9IjEzMCIgeT0iNzUiIGZvbnQtc2l6ZT0iOSI+emEgMTA6MDA8L3RleHQ+PHRleHQgeD0iMTkwIiB5PSI3NSIgZm9udC1zaXplPSI5IiBmaWxsPSIjNTI1NzVlIj5CdXVydGh1aXMgTm9vcmQ8L3RleHQ+PHBhdGggZD0ibTI5MiA2OCA0IDQtNCA0IiBmaWxsPSJub25lIiBzdHJva2U9IiM1MjU3NWUiIHN0cm9rZS13aWR0aD0iMS41Ii8+CjxyZWN0IHg9IjE0IiB5PSI4NyIgd2lkdGg9IjI5MiIgaGVpZ2h0PSIyMyIgcng9IjUiIGZpbGw9IiNmZmYiIHN0cm9rZT0iI2NmZDNkNyIvPjx0ZXh0IHg9IjIyIiB5PSIxMDIiIGZvbnQtc2l6ZT0iOS41IiBmb250LXdlaWdodD0iNzAwIj5XYW5kZWxtYWF0amU8L3RleHQ+PHRleHQgeD0iMTMwIiB5PSIxMDIiIGZvbnQtc2l6ZT0iOSI+emEgMTM6MzA8L3RleHQ+PHRleHQgeD0iMTkwIiB5PSIxMDIiIGZvbnQtc2l6ZT0iOSIgZmlsbD0iIzUyNTc1ZSI+UGFyayBPb3N0PC90ZXh0PjxwYXRoIGQ9Im0yOTIgOTUgNCA0LTQgNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTI1NzVlIiBzdHJva2Utd2lkdGg9IjEuNSIvPgo8cmVjdCB4PSIxNCIgeT0iMTE0IiB3aWR0aD0iMjkyIiBoZWlnaHQ9IjIzIiByeD0iNSIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjY2ZkM2Q3Ii8+PHRleHQgeD0iMjIiIHk9IjEyOSIgZm9udC1zaXplPSI5LjUiIGZvbnQtd2VpZ2h0PSI3MDAiPlRhYWxodWxwPC90ZXh0Pjx0ZXh0IHg9IjEzMCIgeT0iMTI5IiBmb250LXNpemU9IjkiPnpvIDExOjAwPC90ZXh0Pjx0ZXh0IHg9IjE5MCIgeT0iMTI5IiBmb250LXNpemU9IjkiIGZpbGw9IiM1MjU3NWUiPkJpYmxpb3RoZWVrPC90ZXh0PjxwYXRoIGQ9Im0yOTIgMTIyIDQgNC00IDQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzUyNTc1ZSIgc3Ryb2tlLXdpZHRoPSIxLjUiLz4KPHJlY3QgeD0iMTQiIHk9IjE0MSIgd2lkdGg9IjI5MiIgaGVpZ2h0PSIyMyIgcng9IjUiIGZpbGw9IiNmZmYiIHN0cm9rZT0iI2NmZDNkNyIvPjx0ZXh0IHg9IjIyIiB5PSIxNTYiIGZvbnQtc2l6ZT0iOS41IiBmb250LXdlaWdodD0iNzAwIj5NYWFsdGlqZCBiZXpvcmdlbjwvdGV4dD48dGV4dCB4PSIxMzAiIHk9IjE1NiIgZm9udC1zaXplPSI5Ij5tYSAxNzowMDwvdGV4dD48dGV4dCB4PSIxOTAiIHk9IjE1NiIgZm9udC1zaXplPSI5IiBmaWxsPSIjNTI1NzVlIj5DZW50cnVtPC90ZXh0PjxwYXRoIGQ9Im0yOTIgMTQ5IDQgNC00IDQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzUyNTc1ZSIgc3Ryb2tlLXdpZHRoPSIxLjUiLz4KPHJlY3QgeD0iMTQiIHk9IjE2OCIgd2lkdGg9IjI5MiIgaGVpZ2h0PSIyMyIgcng9IjUiIGZpbGw9IiNmZmYiIHN0cm9rZT0iI2NmZDNkNyIvPjx0ZXh0IHg9IjIyIiB5PSIxODMiIGZvbnQtc2l6ZT0iOS41IiBmb250LXdlaWdodD0iNzAwIj5LbHVzc2VuPC90ZXh0Pjx0ZXh0IHg9IjEzMCIgeT0iMTgzIiBmb250LXNpemU9IjkiPmRpIDA5OjMwPC90ZXh0Pjx0ZXh0IHg9IjE5MCIgeT0iMTgzIiBmb250LXNpemU9IjkiIGZpbGw9IiM1MjU3NWUiPlNwZWVsdHVpbjwvdGV4dD48cGF0aCBkPSJtMjkyIDE3NiA0IDQtNCA0IiBmaWxsPSJub25lIiBzdHJva2U9IiM1MjU3NWUiIHN0cm9rZS13aWR0aD0iMS41Ii8+Cgo8L2c+PC9zdmc+Cg==', alt: 'Zoekscherm met vijf diensten onder elkaar in smalle rijen.' },
+  wide: { src: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjAwIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idCI+PHRpdGxlIGlkPSJ0Ij5SdWltZSBpbmRlbGluZzogdHdlZSBncm90ZSBrYWFydGVuIG5hYXN0IGVsa2FhciBtZXQgYmVlbGQgZW4gYWFubWVsZGtub3A8L3RpdGxlPgo8cmVjdCB3aWR0aD0iMzIwIiBoZWlnaHQ9IjIwMCIgZmlsbD0iI2Y0ZjVmNiIvPgo8ZyBmb250LWZhbWlseT0ic3lzdGVtLXVpLCBzYW5zLXNlcmlmIiBmaWxsPSIjMjMyNjJhIj4KPHRleHQgeD0iMTQiIHk9IjIyIiBmb250LXNpemU9IjEyIiBmb250LXdlaWdodD0iNzAwIj5ab2VrIGVlbiBkaWVuc3Q8L3RleHQ+CjxyZWN0IHg9IjE0IiB5PSIzMCIgd2lkdGg9IjI5MiIgaGVpZ2h0PSIyMiIgcng9IjYiIGZpbGw9IiNmZmYiIHN0cm9rZT0iIzhiOTM5YiIvPgo8Y2lyY2xlIGN4PSIyNiIgY3k9IjQxIiByPSI0IiBmaWxsPSJub25lIiBzdHJva2U9IiM1MjU3NWUiIHN0cm9rZS13aWR0aD0iMS41Ii8+PHBhdGggZD0ibTI5IDQ0IDMgMyIgc3Ryb2tlPSIjNTI1NzVlIiBzdHJva2Utd2lkdGg9IjEuNSIvPgo8dGV4dCB4PSIzOCIgeT0iNDUiIGZvbnQtc2l6ZT0iOSIgZmlsbD0iIzUyNTc1ZSI+Qmlqdm9vcmJlZWxkOiB6YXRlcmRhZywgYnV1cnRodWlzPC90ZXh0Pgo8cmVjdCB4PSIxNCIgeT0iNjAiIHdpZHRoPSIxNDMiIGhlaWdodD0iMTMwIiByeD0iOCIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjY2ZkM2Q3Ii8+PHBhdGggZD0iTTE0IDY4YTggOCAwIDAgMSA4LThoMTI3YTggOCAwIDAgMSA4IDh2NTBoLTE0M3oiIGZpbGw9IiNiY2Q4ZTYiLz48Y2lyY2xlIGN4PSI4NSIgY3k9Ijg5IiByPSIxNSIgZmlsbD0iI2ZmZiIgZmlsbC1vcGFjaXR5PSIuNyIvPjx0ZXh0IHg9IjI0IiB5PSIxMzUiIGZvbnQtc2l6ZT0iMTEiIGZvbnQtd2VpZ2h0PSI3MDAiPktvZmZpZSBzY2hlbmtlbjwvdGV4dD48dGV4dCB4PSIyNCIgeT0iMTUwIiBmb250LXNpemU9IjkiPnphIDEwOjAwPC90ZXh0Pjx0ZXh0IHg9IjI0IiB5PSIxNjMiIGZvbnQtc2l6ZT0iOSIgZmlsbD0iIzUyNTc1ZSI+QnV1cnRodWlzIE5vb3JkPC90ZXh0PjxyZWN0IHg9IjI0IiB5PSIxNzAiIHdpZHRoPSI2MiIgaGVpZ2h0PSIxNCIgcng9IjQiIGZpbGw9IiMyMzI2MmEiLz48dGV4dCB4PSIzMiIgeT0iMTgwIiBmb250LXNpemU9IjgiIGZpbGw9IiNmZmYiPkFhbm1lbGRlbjwvdGV4dD4KPHJlY3QgeD0iMTYzIiB5PSI2MCIgd2lkdGg9IjE0MyIgaGVpZ2h0PSIxMzAiIHJ4PSI4IiBmaWxsPSIjZmZmIiBzdHJva2U9IiNjZmQzZDciLz48cGF0aCBkPSJNMTYzIDY4YTggOCAwIDAgMSA4LThoMTI3YTggOCAwIDAgMSA4IDh2NTBoLTE0M3oiIGZpbGw9IiNjYmUwYmQiLz48Y2lyY2xlIGN4PSIyMzQiIGN5PSI4OSIgcj0iMTUiIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iLjciLz48dGV4dCB4PSIxNzMiIHk9IjEzNSIgZm9udC1zaXplPSIxMSIgZm9udC13ZWlnaHQ9IjcwMCI+V2FuZGVsbWFhdGplPC90ZXh0Pjx0ZXh0IHg9IjE3MyIgeT0iMTUwIiBmb250LXNpemU9IjkiPnphIDEzOjMwPC90ZXh0Pjx0ZXh0IHg9IjE3MyIgeT0iMTYzIiBmb250LXNpemU9IjkiIGZpbGw9IiM1MjU3NWUiPlBhcmsgT29zdDwvdGV4dD48cmVjdCB4PSIxNzMiIHk9IjE3MCIgd2lkdGg9IjYyIiBoZWlnaHQ9IjE0IiByeD0iNCIgZmlsbD0iIzIzMjYyYSIvPjx0ZXh0IHg9IjE4MSIgeT0iMTgwIiBmb250LXNpemU9IjgiIGZpbGw9IiNmZmYiPkFhbm1lbGRlbjwvdGV4dD4KCjwvZz48L3N2Zz4K', alt: 'Zoekscherm met twee grote kaarten naast elkaar, elk met beeld en aanmeldknop.' },
+};
+
+function handleAtlasAnswer({ decision, option, text }) {
+  selectedStatuses.add('running');
+  if (decision === 'decline') {
+    recordDecision('Teruggestuurd', text);
+    setAtlasStatus('Wacht op nieuw voorstel (gesimuleerd)', '○');
+    window.setTimeout(() => {
+      recordDecision('Actie nodig', 'Geef akkoord op het aangepaste voorstel.');
+      setAtlasStatus('Wacht op jouw besluit', '!', 'decision');
+      renderFilters();
+      askOwner({
+        kind: 'Aangepast voorstel (gesimuleerd)',
+        title: 'Geef akkoord op het aangepaste voorstel',
+        next: 'Aangepast op jouw toelichting: ' + text,
+        preview: atlasPreviews.wide,
+      }, handleAtlasAnswer);
+    }, 4000);
+  } else {
+    if (option) recordDecision('Gekozen', option.label);
+    else recordDecision('Akkoord gegeven', 'De voorgestelde indeling is bevestigd.');
+    offlineDispatchPending = true;
+    scheduleSimulatedDispatch();
+  }
+  renderFilters();
+}
+
+/* Floating window: moves the whole dashboard, so state and focus stay intact. */
+
+let floating = null;
+let opening = false;
+
+function returnToMainWindow() {
+  // A modal overlay does not survive a move to another window.
+  previewDialog.close();
+  home.prepend(dashboard);
+  floatHome.hidden = true;
+  floating = null;
+  dashboard.classList.remove('is-floating');
+  floatButton.autofocus = false;
+  floatButton.disabled = false;
+  floatButton.setAttribute('aria-label', 'Klein venster');
+  floatButton.title = 'Klein venster';
+  windowStatus.textContent = '';
+  floatButton.focus();
+}
+
+document.querySelector('#float-return').addEventListener('click', () => floating?.close());
+
+floatButton.addEventListener('click', async () => {
+  if (floating) {
+    floating.close();
+    return;
+  }
+  if (opening) return;
+  if (!window.isSecureContext || !window.documentPictureInPicture?.requestWindow) {
+    windowStatus.textContent = 'Klein venster wordt niet ondersteund. Het werkt in Chrome op de desktop.';
+    return;
+  }
+
+  opening = true;
+  floatButton.disabled = true;
+
+  try {
+    floating = await window.documentPictureInPicture.requestWindow({ width: 380, height: 480 });
+    const opened = floating;
+    const doc = opened.document;
+    doc.documentElement.lang = document.documentElement.lang;
+    doc.title = 'CoLaib';
+    const base = doc.createElement('base');
+    base.href = document.baseURI;
+    doc.head.append(base);
+
+    for (const source of document.querySelectorAll('style, link[rel="stylesheet"]')) {
+      const copy = doc.importNode(source, true);
+      if (source.localName === 'link') copy.href = source.href;
+      copy.addEventListener('error', () => {
+        if (floating !== opened) return;
+        returnToMainWindow();
+        opened.close();
+        windowStatus.textContent = 'De opmaak van het kleine venster kon niet laden. Gebruik het normale venster.';
+      }, { once: true });
+      doc.head.append(copy);
+    }
+
+    opened.addEventListener('pagehide', () => {
+      if (floating === opened) returnToMainWindow();
+    }, { once: true });
+
+    windowStatus.textContent = '';
+    floatButton.disabled = false;
+    floatButton.autofocus = true;
+    floatButton.setAttribute('aria-label', 'Terug naar normaal venster');
+    floatButton.title = 'Terug naar normaal venster';
+    dashboard.classList.add('is-floating');
+    doc.body.append(dashboard);
+    floatHome.hidden = false;
+    floatButton.focus();
+    opened.requestAnimationFrame(() => {
+      if (floating === opened && doc.activeElement === doc.body) floatButton.focus();
+    });
+  } catch {
+    const opened = floating;
+    returnToMainWindow();
+    if (opened && !opened.closed) opened.close();
+    windowStatus.textContent = 'Het kleine venster kon niet worden geopend. Gebruik het normale venster.';
+  } finally {
+    opening = false;
+  }
+});
+
+/* Real status: read-only snapshots, shown in the same overview */
+
+const dataSource = dashboard.querySelector('#data-source');
+const snapshotFile = dashboard.querySelector('#snapshot-file');
+const snapshotStatus = dashboard.querySelector('#snapshot-status');
+const snapshotAttention = dashboard.querySelector('#snapshot-attention');
+const snapshotProjects = dashboard.querySelector('#snapshot-projects');
+const snapshotSelect = dashboard.querySelector('#snapshot-select');
+const snapshotChoice = dashboard.querySelector('#snapshot-project-choice');
+const loadedSnapshots = new Map();
+let snapshotCount = 0;
+// Tolerates a slightly slow local clock when checking for impossible snapshot times.
+const snapshotClockTolerance = 5 * 60 * 1000;
+
+snapshotSelect.addEventListener('change', () => {
+  const selected = loadedSnapshots.get(snapshotSelect.value);
+  if (!selected) return;
+  selected.card.open = true;
+  showLoadedSnapshots(selected);
+  snapshotStatus.textContent = 'Momentopname van het gekozen project geladen.';
+});
+
+const snapshotGroups = [
+  ['humanActions', 'Actie nodig', 'what'],
+  ['results', 'Nieuw resultaat', 'what'],
+  ['blockers', 'Geblokkeerd', 'what'],
+  ['executions', 'Onbekend', 'agent'],
+];
+const executionLabels = new Map([
+  ['requested', 'Aangevraagd'], ['accepted', 'Ontvangen'], ['running', 'Bezig bij laatste signaal'],
+  ['completed', 'Afgerond'], ['failed', 'Mislukt'], ['cancelled', 'Geannuleerd'],
+]);
+
+function updateSnapshotAge(card) {
+  const snapshotTime = card.querySelector('.snapshot-time');
+  const snapshotAge = card.querySelector('.snapshot-age');
+  const ageMinutes = Math.floor((Date.now() - Date.parse(snapshotTime.dateTime)) / 60000);
+  if (!Number.isFinite(ageMinutes)) return;
+  if (ageMinutes < 0) {
+    snapshotAge.textContent = ' · Leeftijd onbekend';
+    return;
+  }
+  const hours = Math.floor(ageMinutes / 60);
+  const days = Math.floor(hours / 24);
+  let age = 'Minder dan een minuut oud';
+  if (days) age = days + (days === 1 ? ' dag oud' : ' dagen oud');
+  else if (hours) age = hours + ' uur oud';
+  else if (ageMinutes) age = ageMinutes + (ageMinutes === 1 ? ' minuut oud' : ' minuten oud');
+  snapshotAge.textContent = ' · ' + age + (ageMinutes >= 30 ? ' · Verouderd' : '');
+}
+
+window.setInterval(() => {
+  for (const card of snapshotProjects.children) updateSnapshotAge(card);
+}, 30000);
+
+// Creates nodes in the current document so this also works in the floating window.
+function createElement(tag, className, ...content) {
+  const element = dashboard.ownerDocument.createElement(tag);
+  if (className) element.className = className;
+  element.append(...content);
+  return element;
+}
+
+function createSymbol(text, className = '') {
+  const symbol = createElement('span', 'symbol ' + className, text);
+  symbol.setAttribute('aria-hidden', 'true');
+  return symbol;
+}
+
+function githubLink(address) {
+  try {
+    const url = new URL(address);
+    if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.username || url.password) return null;
+    const link = createElement('a', '', 'Bron op GitHub (nieuw tabblad)');
+    link.href = url.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  } catch {
+    // A snapshot can omit its links, or use a description instead.
+    return null;
+  }
+}
+
+function readText(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+// The most urgent signal decides the status, as in the attention panel.
+function snapshotState(snapshot) {
+  if (snapshot.humanActions.length) return ['decision', 'Wacht op jouw actie', '!', 'action-symbol'];
+  if (snapshot.blockers.length) return ['blocked', 'Geblokkeerd', 'Ⅱ', 'blocker-symbol'];
+  if (snapshot.executions.some(item => item.state === 'running')) return ['running', 'Bezig bij laatste signaal', '▶'];
+  return ['idle', 'Geen open acties of blokkades', '✓'];
+}
+
+function createEvent(key, label, field, item) {
+  const row = createElement('li');
+  row.append(createElement('strong', '', key === 'executions' ? executionLabels.get(item.state) ?? label : label),
+    ' · ' + item[field]);
+  if (key === 'executions' && item.state === 'completed'
+    && item.verified === true && item.boundToDispatch === true) {
+    row.append(' · Geverifieerd');
+  }
+  if (key === 'humanActions') {
+    const details = githubLink(item.where) ? ['why', 'next'] : ['why', 'where', 'next'];
+    for (const detail of details) {
+      if (readText(item[detail])) row.append(createElement('p', '', item[detail]));
+    }
+  }
+  const source = (key === 'humanActions' && githubLink(item.where)) || githubLink(item.source?.url);
+  if (source) row.append(' ', source);
+  return row;
+}
+
+// Whole minutes between the reported start and the snapshot, or null when that is not known.
+function confirmedBlockedMinutes(item, snapshot) {
+  const minutes = Math.floor((Date.parse(snapshot.observedAt) - Date.parse(item.since ?? '')) / 60000);
+  return minutes >= 0 ? minutes : null;
+}
+
+function formatMinutes(minutes) {
+  if (minutes < 60) return minutes + ' min';
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + ' uur';
+  const days = Math.floor(hours / 24);
+  return days + (days === 1 ? ' dag' : ' dagen');
+}
+
+function createNotice(item, projectId, isAction, blockedMinutes = null) {
+  const text = createElement('div', '',
+    createElement('p', 'kind', createElement('span', 'project-name'), ' · ' + (isAction ? 'Actie nodig' : 'Geblokkeerd')),
+    createElement('h3', '', item.what));
+  if (isAction && readText(item.next)) text.append(createElement('p', 'detail next-step', item.next));
+  const arrow = createElement('span', '', '↗');
+  arrow.setAttribute('aria-hidden', 'true');
+  const link = createElement('a', 'project-link', arrow);
+  link.setAttribute('href', '#' + projectId);
+  const notice = createElement('article', 'notice', createSymbol(isAction ? '!' : 'Ⅱ'), text, link);
+  if (isAction) notice.classList.add('needs-owner');
+  else notice.dataset.kind = 'blocker';
+  notice.classList.toggle('long-block', blockedMinutes > longBlockMinutes);
+  return notice;
+}
+
+function createSnapshotEntry(snapshot) {
+  if (snapshot?.live !== false || typeof snapshot.observedAt !== 'string'
+    || !Number.isFinite(Date.parse(snapshot.observedAt))
+    || !snapshotGroups.every(([key, , field]) => Array.isArray(snapshot[key])
+      && snapshot[key].every(item => typeof item?.[field] === 'string' && item[field].trim()))) {
+    throw new Error('Dit JSON-bestand is geen CoLaib-momentopname.');
+  }
+
+  const [state, stateText, symbol, symbolClass] = snapshotState(snapshot);
+  const status = createElement('span', 'project-status', stateText);
+  if (snapshot.results.length) {
+    const star = createElement('span', '', '✦');
+    star.setAttribute('aria-hidden', 'true');
+    status.append(createElement('span', 'project-signal new-result', star,
+      snapshot.results.length === 1 ? ' Nieuw resultaat' : ' ' + snapshot.results.length + ' nieuwe resultaten'));
+  }
+  const longest = Math.max(-1, ...snapshot.blockers.map(item => confirmedBlockedMinutes(item, snapshot) ?? -1));
+  if (longest >= 0) {
+    status.append(createElement('span', 'project-signal project-age',
+      'Langste blokkade: ' + formatMinutes(longest) + ' bij deze momentopname'));
+  }
+  const time = createElement('time', 'snapshot-time', new Date(snapshot.observedAt).toLocaleString('nl-NL'));
+  time.dateTime = snapshot.observedAt;
+  status.append(createElement('span', 'project-signal project-age', 'Momentopname van ', time,
+    createElement('span', 'snapshot-age')));
+
+  const events = createElement('ul', 'project-events');
+  for (const [key, label, field] of snapshotGroups) {
+    for (const item of snapshot[key]) events.append(createEvent(key, label, field, item));
+  }
+  if (!events.childElementCount) events.append(createElement('li', '', 'Niets in deze momentopname.'));
+
+  const card = createElement('details', 'project snapshot-card',
+    createElement('summary', '', createSymbol(symbol, symbolClass),
+      createElement('div', '', createElement('h3', 'project-name'), status)),
+    events);
+  card.id = 'snapshot-' + (snapshotCount += 1);
+  card.dataset.status = state;
+  updateSnapshotAge(card);
+  return {
+    snapshot,
+    card,
+    actions: snapshot.humanActions.map(item => createNotice(item, card.id, true)),
+    blockers: snapshot.blockers.map(item => createNotice(item, card.id, false, confirmedBlockedMinutes(item, snapshot))),
+  };
+}
+
+// Short names keep the overview readable; the owner is added when two projects share a name.
+function nameProjects(entries) {
+  const short = entry => readText(entry.snapshot.repo).split('/').pop();
+  for (const entry of entries) {
+    const shared = entries.some(other => other !== entry
+      && short(other).toLowerCase() === short(entry).toLowerCase());
+    const name = (shared ? readText(entry.snapshot.repo) : short(entry)) || 'Geïmporteerde projectstatus';
+    entry.card.querySelector('.project-name').textContent = name;
+    for (const notice of [...entry.actions, ...entry.blockers]) {
+      notice.querySelector('.project-name').textContent = name;
+      notice.querySelector('.project-link').setAttribute('aria-label', 'Bekijk ' + name);
+    }
+  }
+}
+
+function showExample(example) {
+  for (const element of dashboard.querySelectorAll('[data-example-content]')) element.hidden = !example;
+  for (const element of dashboard.querySelectorAll('[data-loaded-content]')) element.hidden = example;
+  dataSource.textContent = example ? 'Fictieve gegevens' : 'Momentopname, niet live';
+  renderFilters();
+  renderAttentionEmpty();
+}
+
+function showLoadedSnapshots(selected) {
+  const entries = [...loadedSnapshots.values()];
+  snapshotAttention.replaceChildren(...entries.flatMap(entry => entry.actions),
+    ...entries.flatMap(entry => entry.blockers));
+  nameProjects(entries);
+  for (const entry of entries) updateSnapshotAge(entry.card);
+  // A project that was just loaded or chosen must not stay hidden behind a filter.
+  selectedStatuses.add(selected.card.dataset.status);
+  showExample(false);
+}
+
+dashboard.querySelector('#snapshot-example').addEventListener('click', () => {
+  showExample(true);
+  snapshotSelect.value = '';
+  snapshotStatus.textContent = 'Voorbeeldstatus geladen.';
+});
+
+snapshotFile.addEventListener('change', async () => {
+  const file = snapshotFile.files[0];
+  if (!file) return;
+  snapshotFile.disabled = true;
+  snapshotStatus.textContent = 'Statusbestand laden…';
+  try {
+    if (file.size > 1024 * 1024) throw new Error('Dit bestand is groter dan 1 MB.');
+    const contents = await file.text();
+    let snapshot;
+    try {
+      snapshot = JSON.parse(contents);
+    } catch {
+      throw new Error('Dit bestand bevat geen leesbare JSON.');
+    }
+    loadProjectSnapshot(snapshot, file.name);
+  } catch (error) {
+    const message = error.name === 'NotReadableError'
+      ? 'De browser kon dit bestand niet openen.'
+      : error.message;
+    snapshotStatus.textContent = snapshotProjects.hidden
+      ? message
+      : message + ' De vorige momentopname blijft zichtbaar.';
+  } finally {
+    snapshotFile.value = '';
+    snapshotFile.disabled = false;
+  }
+});
+
+// A snapshot dated in the future is not evidence of a newer status, so it never blocks a replacement.
+function isNewerSnapshot(current, incoming) {
+  const currentTime = Date.parse(current.observedAt);
+  return currentTime > Date.parse(incoming.observedAt)
+    && currentTime <= Date.now() + snapshotClockTolerance;
+}
+
+// Returns false when a newer snapshot of the same project stays in place.
+function loadProjectSnapshot(snapshot, filename) {
+  const entry = createSnapshotEntry(snapshot);
+  const repo = typeof snapshot.repo === 'string' ? snapshot.repo.trim() : '';
+  const key = repo ? 'repo:' + repo.toLowerCase() : 'file:' + filename;
+  const previous = loadedSnapshots.get(key);
+  if (previous && isNewerSnapshot(previous.snapshot, snapshot)) {
+    showLoadedSnapshots(previous);
+    snapshotSelect.value = key;
+    snapshotStatus.textContent = 'Overgeslagen: deze momentopname is ouder dan de geladen versie. De nieuwere blijft zichtbaar.';
+    return false;
+  }
+  if (!previous) {
+    const option = snapshotSelect.ownerDocument.createElement('option');
+    option.value = key;
+    option.textContent = repo || filename;
+    snapshotSelect.append(option);
+  }
+  if (previous) {
+    entry.card.open = previous.card.open;
+    previous.card.replaceWith(entry.card);
+  }
+  else snapshotProjects.append(entry.card);
+  loadedSnapshots.set(key, entry);
+  showLoadedSnapshots(entry);
+  snapshotStatus.textContent = 'Statusbestand geladen.';
+  snapshotSelect.value = key;
+  snapshotChoice.hidden = false;
+  return true;
+}
+
+function showRefreshError(card, reason) {
+  let message = card.querySelector('.snapshot-error');
+  if (!message) {
+    message = card.ownerDocument.createElement('span');
+    message.className = 'snapshot-error';
+    card.querySelector('.project-status').append(message);
+  }
+  message.textContent = 'Verversen mislukt: ' + reason;
+}
+
+function refreshErrorReason(error) {
+  if (error.name === 'TimeoutError') return 'de publicatie reageerde niet binnen 10 seconden.';
+  if (error.name === 'TypeError') return 'geen verbinding met de publicatie.';
+  if (error.name === 'SyntaxError') return 'de publicatie bevat geen leesbare JSON.';
+  return error.message;
+}
+
+const snapshotRefresh = dashboard.querySelector('#snapshot-refresh');
+snapshotRefresh.addEventListener('click', async () => {
+  snapshotRefresh.disabled = true;
+  snapshotStatus.textContent = 'CoLaib-momentopname ophalen…';
+  try {
+    const response = await window.fetch('https://95gmnmg668-creator.github.io/CoLaib/snapshot.json', {
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error('de publicatie is niet beschikbaar (HTTP ' + response.status + ').');
+    const snapshot = await response.json();
+    if (snapshot?.repo !== '95gmnmg668-creator/CoLaib') {
+      throw new Error('de publicatie hoort bij een ander project.');
+    }
+    if (loadProjectSnapshot(snapshot, 'snapshot.json')) {
+      snapshotStatus.textContent = 'Laatste gepubliceerde CoLaib-momentopname geladen.';
+    } else {
+      // The publication was reachable, so an earlier refresh error no longer applies.
+      snapshotProjects.querySelector('.snapshot-error')?.remove();
+    }
+  } catch (error) {
+    const reason = refreshErrorReason(error);
+    const previous = loadedSnapshots.get('repo:95gmnmg668-creator/colaib');
+    if (previous) {
+      showRefreshError(previous.card, reason);
+      showLoadedSnapshots(previous);
+      snapshotSelect.value = 'repo:95gmnmg668-creator/colaib';
+    }
+    snapshotStatus.textContent = 'Verversen mislukt: ' + reason
+      + (previous ? ' De vorige momentopname blijft zichtbaar.' : '');
+  } finally {
+    snapshotRefresh.disabled = false;
+  }
+});
+
+renderFilters();
+filters.hidden = false;
+
+/* Proef: test nodig. Agent inzetten of zelf testen. Alles is gesimuleerd. */
+// In een ingesloten voorbeeldvenster bestaat geen eigen adres; daar opent het testscherm als overlay.
+const embedded = window.self !== window.top || !['file:', 'http:', 'https:'].includes(window.location.protocol);
+const testAddress = embedded ? '#' : new URL('?scherm=test', window.location.href).href;
+
+function openTestOverlay() {
+  const frame = createElement('iframe', 'test-frame');
+  frame.title = 'Testscherm';
+  frame.srcdoc = '<!doctype html><html lang="nl"><head><meta charset="utf-8">'
+    + document.querySelector('style').outerHTML + '</head><body>'
+    + document.querySelector('#testscherm').outerHTML
+    + '<script>(' + startTestScreen + ')()<' + '/script></body></html>';
+  previewDialog.querySelector('#preview-title').textContent = 'Testscherm';
+  previewDialog.querySelector('#preview-pictures').replaceChildren(frame);
+  previewDialog.showModal();
+}
+const testSteps = [
+  'Zoek op “koffie”. Vind je de dienst snel?',
+  'Kies “Zondag”. Klopt wat je ziet?',
+  'Zoek op “dansen”. Is duidelijk dat er niets is gevonden?',
+];
+
+function addHistory(label, text) {
+  atlas.querySelector('.project-events').prepend(createElement('li', '', createElement('strong', '', label), ' · ' + text));
+}
+
+// test: { kind, title, next, steps, agent }. onDone receives { by, ok, text, always }.
+function askTest(test, onDone) {
+  const id = 'test-' + (questionCount += 1);
+  atlas.classList.remove('status-updated');
+  const symbol = createSymbol('!');
+  const kind = createElement('p', 'kind', 'Atlas · ' + test.kind);
+  const title = createElement('h3', '', test.title);
+  const next = createElement('p', 'detail next-step', test.next);
+  const announcement = createElement('p', 'sr-only');
+  announcement.setAttribute('role', 'status');
+
+  // Keuze: agent of zelf
+  const go = createButton('Go', 'continue-action');
+  go.setAttribute('aria-label', 'Go, laat de testagent testen');
+  const self = createButton('Ik doe het zelf', '');
+  const always = createElement('input');
+  always.type = 'checkbox';
+  const agentPart = createElement('div', '',
+    createElement('label', 'test-check', always, createElement('span', '', 'Herhaalbare tests voortaan automatisch')),
+    createElement('div', 'answer-buttons', go, self));
+  agentPart.hidden = !test.agent;
+
+  // Zelf testen
+  const open = createElement('a', 'test-link', 'Open het testscherm (nieuw tabblad)');
+  open.href = testAddress;
+  if (embedded) {
+    open.textContent = 'Open het testscherm';
+    open.setAttribute('role', 'button');
+    open.addEventListener('click', event => {
+      event.preventDefault();
+      openTestOverlay();
+    });
+    open.addEventListener('keydown', event => {
+      if (event.key !== ' ') return;
+      event.preventDefault();
+      openTestOverlay();
+    });
+  } else {
+    open.target = '_blank';
+    open.rel = 'noopener';
+  }
+  const checks = test.steps.map(step => {
+    const input = createElement('input');
+    input.type = 'checkbox';
+    return { input, row: createElement('li', '', createElement('label', 'test-check', input, createElement('span', '', step))) };
+  });
+  const works = createButton('Werkt', 'continue-action');
+  works.disabled = true;
+  const broken = createButton('Er gaat iets mis', '');
+  const back = createButton('Toch de testagent', '');
+  back.hidden = !test.agent;
+  const hint = createElement('p', 'detail', '“Werkt” kan zodra je alle stappen hebt afgevinkt.');
+  const selfButtons = createElement('div', 'answer-buttons', works, broken, back);
+  const field = createElement('textarea');
+  field.id = id + '-text';
+  field.rows = 2;
+  const label = createElement('label', 'detail', 'Wat ging er mis?');
+  label.htmlFor = field.id;
+  const error = createElement('p', 'detail answer-error');
+  error.id = id + '-error';
+  error.setAttribute('role', 'alert');
+  const send = createButton('Meld dit', 'continue-action');
+  const cancel = createButton('Annuleer', '');
+  const report = createElement('div', 'answer-form', label, field, error, createElement('div', 'answer-buttons', send, cancel));
+  report.hidden = true;
+  const selfPart = createElement('div', 'test-self', open,
+    createElement('p', 'detail', embedded
+      ? 'Open dit bestand in Chrome om het testscherm naast deze stappen te zetten.'
+      : 'Tip: klik met rechts en kies de gesplitste weergave. Dan staat het testscherm naast deze stappen.'),
+    createElement('ol', '', ...checks.map(check => check.row)), hint, selfButtons, report);
+  selfPart.hidden = Boolean(test.agent);
+
+  const row = createElement('article', 'notice needs-owner', symbol,
+    createElement('div', '', kind, title, next, agentPart, selfPart, announcement));
+  let settled = false;
+
+  function settle(answer, view, pressed, others) {
+    settled = true;
+    row.classList.remove('needs-owner');
+    symbol.textContent = view.symbol;
+    kind.textContent = 'Atlas · ' + view.kind;
+    announcement.textContent = view.kind + '. Dit wordt zo verstuurd. Je kunt het nog ongedaan maken.';
+    pressed.setAttribute('aria-disabled', 'true');
+    pressed.classList.add('is-pressed');
+    field.readOnly = true;
+    const inputs = [always, ...checks.map(check => check.input)];
+    for (const input of inputs) input.disabled = true;
+    const undo = createButton('Ongedaan maken', '');
+    const wasHidden = others.map(other => other.hidden);
+    for (const other of others) other.hidden = true;
+    pressed.after(undo);
+    const stop = startCountdown(row, undo, () => {
+      removeSettled(row);
+      onDone(answer);
+    });
+    undo.addEventListener('click', () => {
+      stop();
+      settled = false;
+      row.classList.add('needs-owner');
+      symbol.textContent = '!';
+      kind.textContent = 'Atlas · ' + test.kind;
+      announcement.textContent = 'Ongedaan gemaakt. Er is niets verstuurd.';
+      pressed.removeAttribute('aria-disabled');
+      pressed.classList.remove('is-pressed');
+      field.readOnly = false;
+      for (const input of inputs) input.disabled = false;
+      undo.remove();
+      others.forEach((other, i) => { other.hidden = wasHidden[i]; });
+      pressed.focus();
+    });
+  }
+
+  go.addEventListener('click', () => {
+    if (!settled) settle({ by: 'agent', always: always.checked }, { symbol: '✓', kind: 'Testagent ingezet' }, go, [self]);
+  });
+  self.addEventListener('click', () => {
+    agentPart.hidden = true;
+    selfPart.hidden = false;
+    kind.textContent = 'Atlas · Jij test dit';
+    open.focus();
+  });
+  back.addEventListener('click', () => {
+    selfPart.hidden = true;
+    agentPart.hidden = false;
+    kind.textContent = 'Atlas · ' + test.kind;
+    go.focus();
+  });
+  for (const { input } of checks) {
+    input.addEventListener('change', () => { works.disabled = !checks.every(check => check.input.checked); });
+  }
+  works.addEventListener('click', () => {
+    if (!settled) settle({ by: 'owner', ok: true }, { symbol: '✓', kind: 'Test geslaagd' }, works, [broken, back]);
+  });
+  broken.addEventListener('click', () => {
+    selfButtons.hidden = true;
+    hint.hidden = true;
+    report.hidden = false;
+    field.focus();
+  });
+  function closeReport() {
+    if (settled) return;
+    report.hidden = true;
+    selfButtons.hidden = false;
+    hint.hidden = false;
+    broken.focus();
+  }
+  cancel.addEventListener('click', closeReport);
+  field.addEventListener('input', () => {
+    error.textContent = '';
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+  });
+  report.addEventListener('keydown', event => { if (event.key === 'Escape') closeReport(); });
+  send.addEventListener('click', () => {
+    if (settled) return;
+    const text = field.value.trim();
+    if (!text) {
+      error.textContent = 'Schrijf kort wat je zag. Dan weet de agent wat hij moet oplossen.';
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', error.id);
+      field.focus();
+      return;
+    }
+    error.textContent = '';
+    field.removeAttribute('aria-invalid');
+    settle({ by: 'owner', ok: false, text }, { symbol: '↩', kind: 'Probleem gemeld' }, send, [cancel]);
+  });
+
+  attentionList.prepend(row);
+  renderAttentionEmpty();
+}
+
+function finishTest({ by, ok, text, always }) {
+  selectedStatuses.add('running');
+  if (by === 'agent') {
+    if (always) addHistory('Afspraak', 'Herhaalbare tests gaan voortaan automatisch naar de testagent.');
+    recordDecision('Testagent ingezet', 'Toetsenbord, contrast en smal scherm.');
+    setAtlasStatus('Wacht op de testagent (gesimuleerd)', '○');
+    window.setTimeout(() => setAtlasStatus('Testagent is bezig (gesimuleerd)', '▶'), 2000);
+    window.setTimeout(() => {
+      addHistory('Test geslaagd', 'Testagent: toetsenbord, contrast en smal scherm in orde (gesimuleerd). Niet beoordeeld: of het logisch voelt.');
+      setAtlasStatus('Wacht op jouw oordeel', '!', 'decision');
+      renderFilters();
+      askTest({
+        kind: 'Jouw oordeel nodig',
+        title: 'Voelt het zoekscherm logisch?',
+        next: 'De testagent heeft 3 van 3 controles afgerond. Dit deel kan alleen een mens beoordelen.',
+        steps: testSteps,
+      }, finishTest);
+    }, 7000);
+  } else if (ok) {
+    recordDecision('Test geslaagd', 'Door jou getest, ' + testSteps.length + ' stappen.');
+    setAtlasStatus('Test afgerond', '✓', 'idle');
+  } else {
+    recordDecision('Probleem gemeld', text);
+    setAtlasStatus('Wacht op oplossing (gesimuleerd)', '○');
+    window.setTimeout(() => setAtlasStatus('Codex lost het probleem op (gesimuleerd)', '▶'), 2500);
+  }
+  renderFilters();
+}
+
+recordDecision('Actie nodig', 'Test het nieuwe zoekscherm.');
+setAtlasStatus('Wacht op een test', '!', 'decision');
+askTest({
+  kind: 'Test nodig',
+  title: 'Test het nieuwe zoekscherm',
+  next: 'Go zet de testagent in voor toetsenbord, contrast en smal scherm. Daarna krijg jij alleen het deel dat een mens moet beoordelen.',
+  steps: testSteps,
+  agent: true,
+}, finishTest);
+}
+</script>
+</body>
+</html>

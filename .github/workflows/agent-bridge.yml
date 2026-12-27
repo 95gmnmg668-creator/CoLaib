@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - 'poc/agent-bridge/**'
+      - 'tests/agent/**'
+      - '.claude/**'
       - '.github/workflows/agent-bridge.yml'
 
 permissions:
@@ -24,6 +26,8 @@ jobs:
       - name: Run simulated agent bridge tests
         working-directory: poc/agent-bridge
         run: npm test
+      - name: Check the limits of the test agent
+        run: node --test tests/agent/*.test.mjs
       - name: Run the offline rehearsal
         working-directory: poc/agent-bridge
         run: node scripts/rehearse-offline.js --request-id ci-rehearsal

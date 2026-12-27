@@ -26,6 +26,12 @@
 - Resolve safety- or reliability-critical findings before proceeding with affected work. Escalate only when human intervention is genuinely required.
 - Changes to agent permissions or working agreements must not silently weaken these quality and security safeguards.
 
+## Who tests
+- Repeatable checks with a clear outcome (keyboard, contrast, browsers, narrow windows, regressions) go to the test agent in `.claude/agents/test-agent.md`. Do not ask the owner for these.
+- Whether something is logical, clear or pleasant is for the owner, with short steps and something to look at first. The same goes for what an agent cannot reach, such as the floating window on macOS.
+- Ask the owner first when a test costs money, needs extra permissions or touches real data.
+- The test agent reports; it does not repair, approve or merge. It says what was not checked, and "not run" never counts as passed.
+
 ## Frontend engineering and accessibility
 - Maintain separation of concerns: semantic HTML for structure and meaning, CSS for presentation and layout, JavaScript for behavior and application logic. Avoid unnecessary inline styling and duplicated presentation logic. Do not prescribe a framework or file structure prematurely.
 - Prefer native semantic HTML controls; use ARIA only where necessary and correctly.
