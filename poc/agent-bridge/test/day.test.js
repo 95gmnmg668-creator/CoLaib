@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { dayReport } from '../src/day.js';
+
+const now = new Date('2026-12-28T07:00:00Z');
+const item = (title, extra) => ({ title, url: 'https://github.com/x', ...extra });
+const report = (facts) => dayReport({ packages: [], cycles: [], plan: { next: [] }, capacity: { codex: { state: 'unknown' } }, mergedAt: new Map(), ...facts }, { now });
+
+test('decisions come first, each line says what happens', () => {
+  const text = report({
+    packages: [item('A', { phase: 'proposed', waitingOn: 'owner', reason: 'not approved yet' }), item('B', { phase: 'waiting', waitingOn: 'package', reason: 'needs #1' })],
+    cycles: [item('C', { pr: 3, phase: 'done', waitingOn: null, repairs: 1 }), item('D', { pr: 4, phase: 'done', waitingOn: null, repairs: 0 })],
+    mergedAt: new Map([[3, '2026-12-28T01:00:00Z'], [4, '2026-12-26T01:00:00Z']]),
+  });
+  assert.ok(text.indexOf('Jij beslist') < text.indexOf('Afgerond'));
+  assert.match(text, /\[A\].*nog niet goedgekeurd/);
+  assert.match(text, /\[B\].*wacht op #1/);
+  assert.match(text, /\[C\].*1 keer teruggestuurd, hersteld/);
+  assert.doesNotMatch(text, /\[D\]/);
+});
+
+test('empty parts are left out and unknown stays unknown', () => {
+  const text = report({});
+  assert.doesNotMatch(text, /Jij beslist|Loopt nu/);
+  assert.match(text, /Capaciteit Codex: onbekend/);
+  assert.match(text, /Kosten: niet uit GitHub af te lezen/);
+});
+
+test('a title cannot add its own link or line', () => {
+  const text = report({ packages: [item('x](https://evil.example)\n- y', { phase: 'ready' })] });
+  assert.match(text, /\[x\(https:\/\/evil\.example\) - y\]\(https:\/\/github\.com\/x\)/);
+});
+
+test('a limit names its time in the time zone of the owner', () => {
+  const codex = { state: 'limited', limitAt: '2026-12-28T05:00:00Z', retryAt: '2026-12-28T08:00:00Z', resetKnown: false };
+  assert.match(report({ capacity: { codex } }), /limiet bereikt op 28 december.*06:00; nieuwe poging vanaf 28 december.*09:00/);
+});

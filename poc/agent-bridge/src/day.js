@@ -1,0 +1,77 @@
+// The owner's daily overview, in Dutch, from facts that were read from GitHub. It never fills gaps:
+// what cannot be known from GitHub is named as unknown.
+
+const SOLVED = new Set(['ci_needed', 'ci', 'ready', 'merged', 'main_ci', 'done']);
+const PHASE = {
+  building: 'wordt gebouwd', review_needed: 'review wordt aangevraagd', review: 'wacht op review van Codex',
+  repair: 'Claude herstelt', ci_needed: 'tests worden gestart', ci: 'tests lopen', ready: 'klaar om samen te voegen',
+  merged: 'samengevoegd, controle van main ontbreekt', main_ci: 'samengevoegd, main wordt getest',
+};
+const REASON = [
+  [/^not approved yet$/, 'nog niet goedgekeurd'],
+  [/^the text changed after the approval$/, 'de tekst is na je akkoord gewijzigd'],
+  [/^a decision is open on the issue$/, 'er staat een vraag voor je open'],
+  [/^still not right after (\d+) automatic repairs.*$/, 'na $1 herstelpogingen nog niet goed'],
+  [/^stopped (\d+) times without finishing$/, '$1 keer gestopt zonder af te ronden'],
+  [/^needs (.*)$/, 'wacht op $1'],
+  [/^Codex reached its usage limit$/, 'Codex zit aan zijn limiet'],
+  [/^no activity.*$/, 'stilgevallen, wordt bij de volgende ronde hervat'],
+  [/^paused: .*$/, 'gepauzeerd, wordt bij de volgende ronde hervat'],
+  [/^the review failed$/, 'de review is mislukt'],
+  [/^Codex did not start after the request$/, 'Codex is niet begonnen na het verzoek'],
+  [/^the review started but did not finish$/, 'de review is begonnen maar niet afgerond'],
+  [/^main is not green after the merge.*$/, 'main is niet groen na het samenvoegen'],
+];
+
+export function dutchReason(reason = '') {
+  const found = REASON.find(([pattern]) => pattern.test(reason));
+  return found ? reason.replace(found[0], found[1]) : reason;
+}
+
+// Titles come from issues; keep them from breaking out of the link or the line.
+const link = (item) => `[${String(item.title).replace(/[\r\n]+/g, ' ').replace(/[[\]<>`]/g, '')}](${item.url})`;
+
+export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanActions = [] }, { now = new Date(), hours = 24, timeZone = 'Europe/Amsterdam' } = {}) {
+  const since = now.getTime() - hours * 3_600_000;
+  const clock = (iso) => new Intl.DateTimeFormat('nl-NL', { timeZone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  const recent = cycles.filter((c) => Date.parse(mergedAt.get(c.pr) ?? '') >= since);
+  const packageCycles = new Set(packages.map((p) => p.cycle?.pr).filter(Boolean));
+  const openCycles = cycles.filter((c) => !['done', 'merged', 'main_ci', 'closed'].includes(c.phase));
+  const loose = openCycles.filter((c) => !packageCycles.has(c.pr));
+  const sent = [...recent, ...openCycles].filter((c) => c.repairs > 0);
+  const waiting = packages.filter((p) => ['waiting', 'paused', 'stalled', 'invalid'].includes(p.phase));
+  const owner = [
+    ...packages.filter((p) => p.waitingOn === 'owner').map((p) => `${link(p)}: ${dutchReason(p.reason)}`),
+    ...loose.filter((c) => c.waitingOn === 'owner').map((c) => `${link(c)}: ${dutchReason(c.reason)}`),
+    ...humanActions.map((a) => (a.source?.url ? `${link({ title: a.what, url: a.source.url })}` : a.what)),
+  ];
+  const codex = capacity.codex;
+  const sections = [
+    ['Jij beslist', owner],
+    ['Afgerond', recent.map((c) => `${link(c)}${c.phase === 'done' ? '' : `: ${PHASE[c.phase] ?? dutchReason(c.reason)}`}`)],
+    ['Loopt nu', [
+      ...packages.filter((p) => p.phase === 'busy').map((p) => `${link(p)}: ${PHASE[p.cycle?.phase] ?? 'Claude is bezig'}`),
+      ...loose.filter((c) => c.waitingOn !== 'owner').map((c) => `${link(c)}: ${PHASE[c.phase] ?? dutchReason(c.reason)}`),
+    ]],
+    ['Wacht', waiting.map((p) => `${link(p)}: ${p.phase === 'invalid' ? 'de opdrachttekst klopt nog niet; Claude herstelt die' : dutchReason(p.reason)}${p.resetAt ? ` (tot ${clock(p.resetAt)})` : ''}`)],
+    ['Klaar om te starten', packages.filter((p) => p.phase === 'ready').map((p) => link(p))],
+    ['Fouten gevonden', sent.map((c) => `${link(c)}: ${c.repairs} keer teruggestuurd, ${SOLVED.has(c.phase) ? 'hersteld' : 'nog niet hersteld'}`)],
+  ];
+  const codexText = {
+    available: () => `beschikbaar (gezien ${clock(codex.observedAt)})`,
+    limited: () => `limiet bereikt op ${clock(codex.limitAt)}; ${codex.resetKnown ? 'reset' : 'nieuwe poging'} vanaf ${clock(codex.retryAt)}`,
+    unknown: () => 'onbekend',
+  }[codex.state]();
+  const reviews = openCycles.filter((c) => ['review_needed', 'review', 'blocked'].includes(c.phase)).length;
+  return [
+    `**Dagoverzicht ${clock(now)}**, laatste ${hours} uur`,
+    ...sections.filter(([, lines]) => lines.length).map(([title, lines]) => `**${title}**\n${lines.map((l) => `- ${l}`).join('\n')}`),
+    [
+      `- Openstaande reviews: ${reviews}`,
+      `- Volgende pakketten: ${plan.next.map((n) => `#${n.issue}`).join(', ') || 'geen'}`,
+      `- Capaciteit Codex: ${codexText}`,
+      '- Capaciteit Claude: niet uit GitHub af te lezen',
+      '- Kosten: niet uit GitHub af te lezen; deze route gebruikt geen API-sleutels',
+    ].join('\n'),
+  ].join('\n\n') + '\n';
+}

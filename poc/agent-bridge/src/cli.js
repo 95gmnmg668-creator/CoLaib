@@ -4,6 +4,11 @@
 //   node src/cli.js snapshot --repo owner/name [--status-issue N] [--owner-name Name]
 //   node src/cli.js analyse --repo owner/name [--days 14] [--json]
 //   node src/cli.js cycle --repo owner/name [--ci-workflow file.yml]   (per pull request: who has to do what next)
+//   node src/cli.js work --repo owner/name   (the approved backlog, what may start or resume now, and Codex retries)
+//   node src/cli.js work-approve --repo owner/name --issue N --source <where the owner approved> [--live --allow-write owner/name]
+//   node src/cli.js work-claim --repo owner/name --issue N --session <name> [--action take|keep|pause] [--reason "..." --reset-at <time>]
+//                              [--dir <clone>] [--live --allow-write owner/name]
+//   node src/cli.js day --repo owner/name [--hours 24] [--status-issue N]   (daily overview in Dutch)
 //   node src/cli.js claude --routine trig_... --id <dispatch-id> --text "..." [--live]
 //   node src/cli.js codex --repo owner/name --pr N --head <sha> --id <dispatch-id> [--live --allow-write owner/name]
 //
@@ -20,6 +25,10 @@ import { GitHub } from './github.js';
 import { Ledger } from './ledger.js';
 import { snapshot } from './snapshot.js';
 import { DEFAULT_CI_WORKFLOW, readCycles } from './cycle.js';
+import { areasOverlap, readWork, renderApproval } from './work.js';
+import { nextClaim, readClaims, writeClaim } from './claims.js';
+import { readCapacity } from './capacity.js';
+import { dayReport } from './day.js';
 import { analyse, renderAnalysis } from './analyse.js';
 import { dispatchClaude, dispatchCodex } from './dispatch.js';
 import { GitHubChannel } from './github-channel.js';
@@ -37,6 +46,14 @@ const { positionals, values } = parseArgs({
     'ack-author': { type: 'string', multiple: true, default: [] },
     days: { type: 'string', default: '14' },
     'ci-workflow': { type: 'string', default: DEFAULT_CI_WORKFLOW },
+    source: { type: 'string' },
+    session: { type: 'string' },
+    action: { type: 'string', default: 'take' },
+    reason: { type: 'string' },
+    'reset-at': { type: 'string' },
+    dir: { type: 'string', default: '.' },
+    hours: { type: 'string', default: '24' },
+    'max-parallel': { type: 'string', default: '3' },
     json: { type: 'boolean', default: false },
     routine: { type: 'string' },
     id: { type: 'string' },
@@ -65,6 +82,49 @@ const command = positionals[0];
 
 const print = (value) => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 
+function issueNumber() {
+  const number = Number(values.issue);
+  if (!Number.isInteger(number) || number < 1) throw new Error('--issue needs an issue number');
+  return number;
+}
+
+function writer() {
+  const allow = values['allow-write'];
+  return new GitHub({ token: process.env.GITHUB_TOKEN, allowWrite: values.live && allow.length > 0, writeAllowlist: allow });
+}
+
+function readBacklog(github) {
+  return readWork(github, { repo: values.repo, agent: values.agent, ciWorkflow: values['ci-workflow'], maxParallel: Number(values['max-parallel']) });
+}
+
+// Taking a package is allowed only when the plan offers it at this moment.
+async function claimWork() {
+  const { repo, session, action, reason, 'reset-at': resetAt, dir, live } = values;
+  const issue = issueNumber();
+  const github = writer();
+  if (action === 'take') {
+    const { plan } = await readBacklog(github);
+    if (!plan.next.some((n) => n.issue === issue)) {
+      return { held: false, reason: plan.held.find((h) => h.issue === issue)?.reason ?? 'this package may not start now' };
+    }
+  }
+  const current = (await readClaims(github, repo)).get(issue);
+  const claim = nextClaim(current, { issue, agent: values.agent ?? 'claude', session, action, reason, resetAt });
+  if (!live) return { dryRun: true, claim };
+  github.assertWritable(repo);
+  const written = await writeClaim({ repo, dir, current, claim });
+  if (!written.held || action !== 'take') return written;
+  // Another session may have claimed a package with the same files at the same moment. Whoever sees
+  // that steps back; both may do so, which costs a round but never gives two writers.
+  const { packages } = await readBacklog(github);
+  const mine = packages.find((p) => p.issue === issue);
+  const clash = packages.find((p) => p.issue !== issue && p.attempt && !['done', 'stalled'].includes(p.phase) && areasOverlap(p.areas, mine.areas));
+  if (!clash) return written;
+  const back = nextClaim(written.claim, { issue, agent: claim.agent, session, action: 'pause', reason: `same files as #${clash.issue}` });
+  await writeClaim({ repo, dir, current: written.claim, claim: back });
+  return { held: false, reason: `touches the same files as #${clash.issue}` };
+}
+
 try {
   // Validate options before any network call.
   const ackAuthors = parseAckAuthors(values['ack-author']);
@@ -79,6 +139,29 @@ try {
   } else if (command === 'cycle') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
     print(await readCycles(github, { repo: values.repo, ciWorkflow: values['ci-workflow'] }));
+  } else if (command === 'work') {
+    const github = new GitHub({ token: process.env.GITHUB_TOKEN });
+    const { cycles, ...work } = await readBacklog(github);
+    print({ ...work, capacity: await readCapacity(github, { repo: values.repo, cycles }) });
+  } else if (command === 'work-approve') {
+    const github = writer();
+    const path = `/repos/${values.repo}/issues/${issueNumber()}`;
+    const body = renderApproval((await github.get(path)).data, values.source);
+    print(values.live ? { comment: (await github.post(values.repo, `${path}/comments`, { body })).html_url } : { dryRun: true, body });
+  } else if (command === 'work-claim') {
+    print(await claimWork());
+  } else if (command === 'day') {
+    const github = new GitHub({ token: process.env.GITHUB_TOKEN });
+    const { repo } = values;
+    const work = await readBacklog(github);
+    const { data: closed } = await github.get(`/repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=30`);
+    const status = values['status-issue'] && await snapshot(github, { repo, statusIssue: values['status-issue'], ownerNames: values['owner-name'], ackAuthors });
+    process.stdout.write(dayReport({
+      ...work,
+      capacity: await readCapacity(github, { repo, cycles: work.cycles }),
+      mergedAt: new Map(closed.map((pr) => [pr.number, pr.merged_at])),
+      humanActions: status?.humanActions,
+    }, { hours: Number(values.hours) }));
   } else if (command === 'claude') {
     print(
       await dispatchClaude({
@@ -144,7 +227,7 @@ try {
     ledger.recordResult(values.id, result);
     print(values.snapshot ? snapshotFromCodexRun(values.repo, result) : result);
   } else {
-    process.stderr.write('usage: cli.js snapshot|analyse|cycle|claude|codex|codex-run|codex-result|command|status [options] (see header of src/cli.js)\n');
+    process.stderr.write('usage: cli.js snapshot|analyse|cycle|work|work-approve|work-claim|day|claude|codex|codex-run|codex-result|command|status [options] (see header of src/cli.js)\n');
     process.exitCode = 2;
   }
 } catch (error) {

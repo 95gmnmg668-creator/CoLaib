@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { approvalState, areasOverlap, parseWork, planWork, readWork, renderApproval, workDigest, workState } from '../src/work.js';
+import { GitHub } from '../src/github.js';
+import { comment, fakeFetch, SHA_NEW } from './fake-github.js';
+
+const now = new Date('2026-12-28T18:00:00Z');
+const ago = (minutes) => new Date(now.getTime() - minutes * 60_000).toISOString();
+const issue = (number, data = {}, extra = {}) => ({
+  number, title: `Package ${number}`, state: 'open', labels: [], author_association: 'OWNER',
+  html_url: `https://github.com/example/demo/issues/${number}`,
+  body: `Do it.\n<!-- colaib-work:v1 ${JSON.stringify(data)} -->`, ...extra,
+});
+const approve = (item, login) => comment(1, renderApproval(item, 'test'), ago(300), login);
+const claim = (extra = {}) => ({ agent: 'claude', session: 's1', attempt: 1, state: 'active', at: ago(10), ...extra });
+
+function state(item, facts = {}) {
+  const work = parseWork(item);
+  return workState(work, {
+    issue: item, comments: [approve(item)], doneIssues: new Set(), packages: new Map([[item.number, work]]), ...facts,
+  }, { now });
+}
+
+test('an ordinary issue is no work package, a broken marker is reported', () => {
+  assert.equal(parseWork(issue(1, {}, { body: 'Just text' })), null);
+  assert.match(parseWork(issue(1, {}, { body: '<!-- colaib-work:v1 {oops} -->' })).errors[0], /invalid JSON/);
+  assert.equal(parseWork(issue(1, { priority: 9, agents: ['other'], needs: ['x'], areas: ['/'] })).errors.length, 4);
+  assert.equal(state(issue(1, { priority: 9 })).phase, 'invalid');
+});
+
+test('nothing starts without an approval by someone with a role', () => {
+  const item = issue(1);
+  assert.equal(state(item).phase, 'ready');
+  assert.equal(state(item, { comments: [] }).phase, 'proposed');
+  assert.equal(state(item, { comments: [approve(item, 'stranger')] }).phase, 'proposed');
+});
+
+test('a package that changes after the approval has to be approved again', () => {
+  const changed = issue(1, {}, { title: 'Something bigger' });
+  assert.equal(approvalState(workDigest(changed), [approve(issue(1))]), 'changed');
+  assert.equal(state(changed, { comments: [approve(issue(1))], claim: claim() }).phase, 'proposed');
+});
+
+test('an approval names its source and cannot break out of its marker', () => {
+  assert.throws(() => renderApproval(issue(1), ' '), /source/);
+  const body = renderApproval(issue(1), 'chat --> <!-- colaib-work:v1 {} -->');
+  assert.equal(approvalState(workDigest(issue(1)), [comment(1, body, ago(1))]), 'approved');
+  assert.equal(parseWork({ ...issue(1), body }), null);
+});
+
+test('dependencies, decisions and circles hold a package back', () => {
+  const item = issue(2, { needs: [1] });
+  assert.deepEqual([state(item).phase, state(item).reason], ['waiting', 'needs #1']);
+  assert.equal(state(item, { doneIssues: new Set([1]) }).phase, 'ready');
+  assert.equal(state(issue(2, {}, { labels: [{ name: 'besluit-nodig' }] })).phase, 'decision');
+  const packages = new Map([[1, { needs: [2] }], [2, { needs: [1] }]]);
+  assert.equal(state(item, { packages }).phase, 'invalid');
+});
+
+test('silence of the builder makes a package resumable, silence while Codex works does not', () => {
+  const item = issue(1);
+  const old = claim({ at: ago(300) });
+  assert.equal(state(item, { claim: claim() }).phase, 'busy');
+  assert.equal(state(item, { claim: old }).phase, 'stalled');
+  assert.equal(state(item, { claim: old, branchAt: ago(20) }).phase, 'busy');
+  assert.equal(state(item, { claim: old, cycle: { phase: 'review', waitingOn: 'codex' } }).phase, 'busy');
+  assert.equal(state(item, { claim: old, cycle: { phase: 'repair', waitingOn: 'claude' } }).phase, 'stalled');
+  assert.equal(state(item, { claim: old, cycle: { phase: 'blocked', waitingOn: 'codex' } }).phase, 'paused');
+});
+
+test('an announced pause waits for its reset time', () => {
+  const paused = (resetAt) => state(issue(1), { claim: claim({ state: 'paused', reason: 'usage_limit', resetAt }) }).phase;
+  assert.equal(paused(ago(-60)), 'paused');
+  assert.equal(paused(ago(1)), 'stalled');
+  assert.equal(paused(undefined), 'stalled');
+});
+
+test('after three stops the owner is asked instead of trying forever', () => {
+  const result = state(issue(1), { claim: claim({ attempt: 3, at: ago(300) }) });
+  assert.deepEqual([result.phase, result.waitingOn], ['stuck', 'owner']);
+});
+
+test('areas overlap by path, and no areas means everything', () => {
+  assert.equal(areasOverlap(['src/'], ['./src/a.js']), true);
+  assert.equal(areasOverlap(['src/a'], ['src/ab']), false);
+  assert.equal(areasOverlap([], ['src/a']), true);
+});
+
+const s = (number, phase, extra = {}) => ({ issue: number, title: 't', url: 'u', phase, priority: 3, agents: ['claude'], areas: [`f${number}`], ...extra });
+const chosen = (states, options) => planWork(states, { agent: 'claude', ...options }).next.map((n) => [n.issue, n.action]);
+
+test('resuming goes first, then priority; other agents and other phases are skipped', () => {
+  assert.deepEqual(chosen([s(1, 'ready'), s(2, 'ready', { priority: 1 }), s(3, 'stalled', { attempt: 1 }), s(4, 'ready', { agents: ['codex'] }), s(5, 'proposed')]),
+    [[3, 'resume'], [2, 'start'], [1, 'start']]);
+});
+
+test('packages that touch the same files do not run together', () => {
+  const plan = planWork([s(1, 'ready', { areas: ['src'] }), s(2, 'ready', { areas: ['src/x'] })], { agent: 'claude' });
+  assert.deepEqual([plan.next.length, plan.held[0].reason], [1, 'touches the same files as #1']);
+  assert.deepEqual(chosen([s(1, 'stuck', { attempt: 3, areas: ['src'] }), s(2, 'ready', { areas: ['src/x'] })]), []);
+});
+
+test('the number of packages at the same time is limited; a stuck one takes no place', () => {
+  const busy = [s(1, 'busy', { attempt: 1 }), s(2, 'busy', { attempt: 1 })];
+  assert.equal(chosen([...busy, s(3, 'ready'), s(4, 'ready')]).length, 1);
+  assert.equal(chosen([...busy, s(5, 'stuck', { attempt: 3 }), s(3, 'ready')]).length, 1);
+});
+
+test('two sessions that stepped back for each other do not wait forever', () => {
+  const both = [1, 2].map((n) => s(n, 'stalled', { attempt: 1, areas: ['src'] }));
+  assert.deepEqual(chosen(both), [[1, 'resume']]);
+});
+
+function backlogRoutes(items, extra = {}) {
+  const base = '/repos/example/demo';
+  return {
+    [`GET ${base}/issues?state=all&per_page=100`]: items,
+    [`GET ${base}/pulls?state=open&per_page=100`]: [],
+    [`GET ${base}/pulls?state=closed&sort=updated&direction=desc&per_page=30`]: [],
+    [`GET ${base}/pulls?state=all&per_page=100`]: [],
+    [`GET ${base}/git/matching-refs/heads/vakantie/claim-?per_page=100`]: [],
+    ...Object.fromEntries(items.map((i) => [`GET ${base}/issues/${i.number}/comments?per_page=100`, [approve(i)]])),
+    ...extra,
+  };
+}
+
+test('the backlog is read from GitHub; finished work releases what waited for it', async () => {
+  const items = [
+    issue(1, {}, { state: 'closed', state_reason: 'completed' }),
+    issue(2, { needs: [1], areas: ['a'] }),
+    issue(3, {}, { state: 'closed', state_reason: 'not_planned' }),
+    issue(4, {}, { author_association: 'NONE' }),
+    issue(5, { needs: [2] }),
+  ];
+  const result = await readWork(new GitHub({ fetchImpl: fakeFetch(backlogRoutes(items)) }), { repo: 'example/demo', now });
+  assert.deepEqual(result.packages.map((p) => [p.issue, p.phase]), [[1, 'done'], [2, 'ready'], [5, 'waiting']]);
+  assert.deepEqual(result.plan.next.map((n) => n.branch), ['vakantie/werk-2']);
+});
+
+test('a claimed package without a work branch yet is busy; an unreadable claim stops everything', async () => {
+  const base = '/repos/example/demo';
+  const routes = (message) => backlogRoutes([issue(2)], {
+    [`GET ${base}/git/matching-refs/heads/vakantie/claim-?per_page=100`]: [
+      { ref: 'refs/heads/vakantie/claim-2', object: { sha: SHA_NEW } }, { ref: 'refs/heads/vakantie/claim-test', object: { sha: SHA_NEW } },
+    ],
+    [`GET ${base}/git/commits/${SHA_NEW}`]: { sha: SHA_NEW, message, committer: { date: ago(5) } },
+  });
+  const read = (message) => readWork(new GitHub({ fetchImpl: fakeFetch(routes(message)) }), { repo: 'example/demo', now });
+  const good = await read(JSON.stringify({ issue: 2, agent: 'claude', session: 's1', attempt: 1, state: 'active' }));
+  assert.equal(good.packages[0].phase, 'busy');
+  assert.deepEqual(good.plan.next, []);
+  await assert.rejects(read('something else'), /claim of #2 is unreadable/);
+});

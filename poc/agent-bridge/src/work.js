@@ -1,0 +1,211 @@
+// The approved backlog: which work package may an agent start or resume now?
+//
+// A work package is a GitHub issue with one marker in its body:
+//   <!-- colaib-work:v1 {"priority":1,"agents":["claude"],"needs":[12],"areas":["src/a.js"]} -->
+// Nothing starts without the owner's approval. An approval is a comment that names a digest of the
+// title and body, so a package that changes afterwards has to be approved again.
+//
+// This file only reads and decides. Claiming (claims.js) is the single write that starts work.
+
+import { createHash } from 'node:crypto';
+import { TRUSTED_ASSOCIATIONS } from './snapshot.js';
+import { readClaims, workBranch } from './claims.js';
+import { readCycles } from './cycle.js';
+
+export const AGENTS = Object.freeze(['claude', 'codex']);
+export const DECISION_LABEL = 'besluit-nodig';
+export const MAX_ATTEMPTS = 3;
+export const MAX_PARALLEL = 3;
+export const LEASE_MS = 2 * 60 * 60_000; // no commit, claim or pull request activity for this long: stalled
+
+const WORK_RE = /<!--\s*colaib-work:v1\s+(\{[\s\S]*?\})\s*-->/g;
+const APPROVAL_RE = /<!--\s*colaib-approval:v1\s+(\{[\s\S]*?\})\s*-->/g;
+const isTrusted = (item) => TRUSTED_ASSOCIATIONS.has(item.author_association);
+const isIssueNumber = (n) => Number.isInteger(n) && n > 0;
+
+export function workDigest({ title, body }) {
+  const text = `${title}\n${body ?? ''}`.replaceAll('\r\n', '\n').normalize('NFC');
+  return createHash('sha256').update(text).digest('hex');
+}
+
+// Returns null for an ordinary issue, otherwise the package with a list of errors.
+export function parseWork(issue) {
+  const matches = [...(issue.body ?? '').matchAll(WORK_RE)];
+  if (!matches.length) return null;
+  const base = {
+    issue: issue.number, title: issue.title, url: issue.html_url, digest: workDigest(issue),
+    priority: 3, agents: ['claude'], needs: [], areas: [],
+  };
+  if (matches.length > 1) return { ...base, errors: ['more than one work marker'] };
+  let data;
+  try {
+    data = JSON.parse(matches[0][1]);
+  } catch (error) {
+    return { ...base, errors: [`invalid JSON: ${error.message}`] };
+  }
+  const { priority = 3, agents = ['claude'], needs = [], areas = [] } = data;
+  const errors = [];
+  if (!Number.isInteger(priority) || priority < 1 || priority > 5) errors.push('priority must be 1 (first) to 5');
+  if (!Array.isArray(agents) || !agents.length || !agents.every((a) => AGENTS.includes(a))) errors.push(`agents must list ${AGENTS.join(' or ')}`);
+  if (!Array.isArray(needs) || !needs.every(isIssueNumber)) errors.push('needs must list issue numbers');
+  if (!Array.isArray(areas) || !areas.every((a) => typeof a === 'string' && normalizeArea(a))) errors.push('areas must list paths');
+  return errors.length ? { ...base, errors } : { ...base, priority, agents, needs, areas, errors };
+}
+
+export function renderApproval(issue, source) {
+  if (typeof source !== 'string' || !source.trim()) throw new Error('an approval needs a source: where did the owner approve this?');
+  const json = JSON.stringify({ digest: workDigest(issue), source }).replaceAll('--', '-\\u002d');
+  return `Goedgekeurd om zelfstandig uit te voeren. Bron: ${source.replaceAll('<!--', '')}\n\n<!-- colaib-approval:v1 ${json} -->`;
+}
+
+// 'approved' | 'changed' (approved text was edited later) | 'none'
+export function approvalState(digest, comments) {
+  const digests = comments.filter(isTrusted).flatMap((c) => [...(c.body ?? '').matchAll(APPROVAL_RE)])
+    .flatMap((m) => {
+      try {
+        return [JSON.parse(m[1]).digest];
+      } catch {
+        return [];
+      }
+    });
+  if (digests.includes(digest)) return 'approved';
+  return digests.length ? 'changed' : 'none';
+}
+
+const normalizeArea = (area) => area.trim().replace(/^\.?\//, '').replace(/\/+$/, '');
+
+// A package that names no areas may touch anything, so it never runs next to another one.
+export function areasOverlap(a, b) {
+  if (!a.length || !b.length) return true;
+  return a.some((x) => b.some((y) => {
+    const [p, q] = [normalizeArea(x), normalizeArea(y)];
+    return p === q || p.startsWith(`${q}/`) || q.startsWith(`${p}/`);
+  }));
+}
+
+function inCircle(number, packages) {
+  const seen = new Set();
+  const queue = [...(packages.get(number)?.needs ?? [])];
+  while (queue.length) {
+    const next = queue.pop();
+    if (next === number) return true;
+    if (seen.has(next)) continue;
+    seen.add(next);
+    queue.push(...(packages.get(next)?.needs ?? []));
+  }
+  return false;
+}
+
+// Phases of one package:
+//   proposed | decision | stuck  -> waits for the owner
+//   invalid                      -> the text of the package must be repaired
+//   waiting                      -> waits for another package
+//   paused                       -> waits for capacity
+//   ready | stalled              -> may be started or resumed
+//   busy | done
+export function workState(work, { issue, comments, claim, cycle, branchAt, prAt, doneIssues, packages }, { now, leaseMs = LEASE_MS, maxAttempts = MAX_ATTEMPTS }) {
+  const state = (phase, waitingOn, extra = {}) => ({
+    ...work, phase, waitingOn, ...(claim ? { attempt: claim.attempt } : {}), ...(cycle ? { cycle } : {}), ...extra,
+  });
+  if (doneIssues.has(work.issue)) return state('done', null);
+  if (work.errors.length) return state('invalid', 'claude', { reason: work.errors.join('; ') });
+  if (inCircle(work.issue, packages)) return state('invalid', 'claude', { reason: 'this package needs itself through other packages' });
+
+  // An edit, a decision or a missing approval stops new work, also on a package that already runs.
+  const approval = approvalState(work.digest, comments);
+  if (approval !== 'approved') {
+    return state('proposed', 'owner', { reason: approval === 'changed' ? 'the text changed after the approval' : 'not approved yet' });
+  }
+  if (issue.labels.some((l) => (l.name ?? l) === DECISION_LABEL)) return state('decision', 'owner', { reason: 'a decision is open on the issue' });
+  if (cycle?.phase === 'stuck') return state('stuck', 'owner', { reason: cycle.reason });
+
+  if (claim) {
+    if (cycle?.phase === 'blocked') return state('paused', 'codex', { reason: cycle.reason });
+    // While Codex, the CI or the merge gate is at work, silence of the builder is expected.
+    if (cycle && cycle.waitingOn !== 'claude') return state('busy', cycle.waitingOn);
+    if (claim.state === 'paused') {
+      return Date.parse(claim.resetAt ?? '') > now.getTime()
+        ? state('paused', claim.agent, { reason: claim.reason, resetAt: claim.resetAt })
+        : state('stalled', claim.agent, { reason: `paused: ${claim.reason}` });
+    }
+    const activity = Math.max(...[claim.at, branchAt, prAt].map((t) => Date.parse(t ?? '') || 0));
+    if (now.getTime() - activity <= leaseMs) return state('busy', claim.agent, { activityAt: new Date(activity).toISOString() });
+    if (claim.attempt >= maxAttempts) return state('stuck', 'owner', { reason: `stopped ${maxAttempts} times without finishing` });
+    return state('stalled', claim.agent, { reason: 'no activity, probably a usage limit or a stopped session', activityAt: new Date(activity).toISOString() });
+  }
+  const open = work.needs.filter((n) => !doneIssues.has(n));
+  if (open.length) return state('waiting', 'package', { reason: `needs ${open.map((n) => `#${n}`).join(', ')}` });
+  return state('ready', null);
+}
+
+// Chooses what this agent may take now. Resuming goes before starting something new.
+export function planWork(states, { agent, maxParallel = MAX_PARALLEL }) {
+  const claimed = states.filter((s) => s.attempt && s.phase !== 'done');
+  // Only packages someone works on take a place: a stuck one must not hold up the rest. Every
+  // claimed package keeps its files reserved, because its branch may hold unfinished work.
+  let free = maxParallel - claimed.filter((s) => s.phase === 'busy').length;
+  const next = [];
+  const held = [];
+  const started = [];
+  const candidates = states.filter((s) => ['stalled', 'ready'].includes(s.phase) && s.agents.includes(agent))
+    .sort((a, b) => Number(b.phase === 'stalled') - Number(a.phase === 'stalled') || a.priority - b.priority || a.issue - b.issue);
+  for (const work of candidates) {
+    // Two sessions that stepped back for each other are both stalled; the first in line goes on.
+    const others = work.phase === 'stalled' ? claimed.filter((s) => s.phase !== 'stalled' || next.some((n) => n.issue === s.issue)) : [...claimed, ...started];
+    const clash = others.find((o) => o.issue !== work.issue && areasOverlap(o.areas, work.areas));
+    if (free <= 0) held.push({ issue: work.issue, reason: `already ${maxParallel} packages at the same time` });
+    else if (clash) held.push({ issue: work.issue, reason: `touches the same files as #${clash.issue}` });
+    else {
+      next.push({ issue: work.issue, action: work.phase === 'stalled' ? 'resume' : 'start', title: work.title, url: work.url, branch: workBranch(work.issue) });
+      if (work.phase === 'ready') started.push(work);
+      free -= 1;
+    }
+  }
+  return { agent, next, held };
+}
+
+export async function readWork(github, { repo, agent = 'claude', ciWorkflow, now = new Date(), leaseMs, maxAttempts, maxParallel }) {
+  const base = `/repos/${repo}`;
+  const { data: items } = await github.getAll(`${base}/issues?state=all&per_page=100`);
+  const issues = items.filter((i) => !i.pull_request && isTrusted(i));
+  const works = issues.map((issue) => ({ issue, work: parseWork(issue) })).filter(({ work }) => work);
+  const packages = new Map(works.map(({ work }) => [work.issue, work]));
+  const { cycles, ciWorkflowFound } = await readCycles(github, { repo, ciWorkflow, now });
+  const { data: pulls } = await github.getAll(`${base}/pulls?state=all&per_page=100`);
+  const claims = await readClaims(github, repo);
+
+  const prOf = (number) => pulls.filter((pr) => pr.head.ref === workBranch(number) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase())
+    .sort((a, b) => b.number - a.number)[0];
+  const cycleOf = (number) => cycles.find((c) => c.pr === prOf(number)?.number);
+  // Finished means merged with a green main. Beyond the window of readCycles only the issue tells.
+  const doneIssues = new Set(issues.filter((issue) => {
+    if (!packages.has(issue.number)) return issue.state === 'closed' && issue.state_reason === 'completed';
+    const cycle = cycleOf(issue.number);
+    return cycle ? cycle.phase === 'done' : issue.state === 'closed' && issue.state_reason === 'completed';
+  }).map((issue) => issue.number));
+
+  const states = [];
+  for (const { issue, work } of works) {
+    const number = issue.number;
+    const cycle = cycleOf(number);
+    if (issue.state === 'closed' && !doneIssues.has(number) && !cycle) continue; // cancelled
+    const { data: comments } = await github.getAll(`${base}/issues/${number}/comments?per_page=100`);
+    const claim = claims.get(number);
+    const branchAt = claim ? await branchDate(github, base, workBranch(number)) : undefined;
+    states.push(workState(work, {
+      issue, comments, claim, cycle, branchAt, prAt: prOf(number)?.updated_at, doneIssues, packages,
+    }, { now, leaseMs, maxAttempts }));
+  }
+  return { repo, observedAt: now.toISOString(), ciWorkflowFound, packages: states, plan: planWork(states, { agent, maxParallel }), cycles };
+}
+
+async function branchDate(github, base, branch) {
+  try {
+    const { data } = await github.get(`${base}/commits/${encodeURIComponent(branch)}`);
+    return data.commit.committer.date;
+  } catch (error) {
+    // GitHub answers 422 for a branch that does not exist yet.
+    if (error.status === 404 || error.status === 422) return undefined;
+    throw error;
+  }
+}
