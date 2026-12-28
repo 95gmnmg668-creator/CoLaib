@@ -70,6 +70,9 @@ Before each push, `work-claim --action keep` confirms that the package is still 
   owner's own words, and an agent may never approve on its own judgment.
 - **Stopping** a package: add the label `besluit-nodig`, close the issue, or edit its text. The session that
   holds it stops at its next checkpoint.
+- **A merge that breaks main** stays with the owner and keeps the packages that need it waiting, however
+  old it is. Repair main and repeat the check on that merge, or close the issue as "not planned" to drop
+  it and then remove it from the `needs` of the others.
 - **Claims** are branches `vakantie/claim-<issue>`. GitHub accepts only the first push, so a package
   has one holder. They stay behind afterwards; the cloud sessions may not delete branches.
 - **Limits.** Codex reports a limit without a reset time: one pull request asks again after three hours,

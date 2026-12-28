@@ -213,13 +213,14 @@ test('a cancelled package stops, also when its pull request is still open', asyn
   assert.match(stopReason(result.packages.find((p) => p.issue === 2)), /not in the backlog/);
 });
 
-test('work that was merged weeks ago stays finished, also when its issue is still open', async () => {
+// Package 2 was merged weeks ago and package 3 needs it.
+async function weeksAfterMerge(mainRuns, extra = {}, ciWorkflow = undefined) {
   const base = '/repos/example/demo';
   const pr = {
     number: 7, title: 't', state: 'closed', html_url: 'u', created_at: ago(30000), updated_at: ago(29000), merged_at: ago(29000), merge_commit_sha: SHA_NEW, labels: [],
     head: { sha: SHA_NEW, ref: 'vakantie/werk-2', repo: { id: 1, full_name: 'example/demo' } },
   };
-  const backlog = fakeFetch(backlogRoutes([issue(2), issue(3, { needs: [2] })], {
+  const backlog = fakeFetch(backlogRoutes([issue(2, {}, extra), issue(3, { needs: [2] })], {
     [`GET ${base}/git/matching-refs/heads/vakantie/claim-?per_page=100`]: [{ ref: 'refs/heads/vakantie/claim-2', object: { sha: SHA_NEW } }],
     [`GET ${base}/git/commits/${SHA_NEW}`]: {
       sha: SHA_NEW, message: JSON.stringify({ issue: 2, agent: 'claude', session: 's1', attempt: 1, state: 'active' }), committer: { date: ago(30000) },
@@ -229,10 +230,32 @@ test('work that was merged weeks ago stays finished, also when its issue is stil
     const path = url.replace('https://api.github.com', '');
     if (/\/pulls\?state=(all|closed)/.test(path)) return fakeFetch({ [`GET ${path}`]: [pr] })(url, init);
     if (/\/pulls\?/.test(path)) return fakeFetch({ [`GET ${path}`]: [] })(url, init);
+    if (/\/actions\//.test(path)) return fakeFetch({ [`GET ${path}`]: { workflow_runs: mainRuns } })(url, init);
     return backlog(url, init);
   };
-  const result = await readWork(new GitHub({ fetchImpl }), { repo: 'example/demo', now });
-  assert.equal(result.cycles.length, 0);
-  assert.deepEqual(result.packages.map((p) => [p.issue, p.phase]), [[2, 'done'], [3, 'ready']]);
-  assert.deepEqual(result.plan.next.map((n) => n.issue), [3]);
+  return readWork(new GitHub({ fetchImpl }), { repo: 'example/demo', now, ciWorkflow });
+}
+const mainRun = (conclusion) => ({
+  id: 1, workflow_id: 1, head_sha: SHA_NEW, event: 'push', status: 'completed', conclusion, created_at: ago(28999), html_url: 'run',
+});
+
+test('work that was merged weeks ago stays finished, also when its issue is still open', async () => {
+  for (const runs of [[], [mainRun('success')]]) {
+    const result = await weeksAfterMerge(runs);
+    assert.equal(result.cycles.length, 0);
+    assert.deepEqual(result.packages.map((p) => [p.issue, p.phase]), [[2, 'done'], [3, 'ready']]);
+    assert.deepEqual(result.plan.next.map((n) => n.issue), [3]);
+  }
+});
+
+test('a merge that broke main stays stuck, however old it is', async () => {
+  for (const ciWorkflow of [undefined, 'full.yml']) {
+    for (const extra of [{}, { state: 'closed', state_reason: 'completed' }]) {
+      const result = await weeksAfterMerge([mainRun('failure')], extra, ciWorkflow);
+      assert.deepEqual(result.packages.map((p) => [p.issue, p.phase]), [[2, 'stuck'], [3, 'waiting']]);
+      assert.deepEqual(result.plan.next, []);
+    }
+  }
+  const dropped = await weeksAfterMerge([mainRun('failure')], { state: 'closed', state_reason: 'not_planned' });
+  assert.deepEqual(dropped.packages.map((p) => [p.issue, p.phase]), [[3, 'waiting']]);
 });

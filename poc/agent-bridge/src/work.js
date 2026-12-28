@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto';
 import { TRUSTED_ASSOCIATIONS } from './snapshot.js';
 import { readClaims, workBranch } from './claims.js';
-import { readCycles } from './cycle.js';
+import { ALL_CHECKS, combineRuns, cycleStep, readCycles } from './cycle.js';
 
 export const AGENTS = Object.freeze(['claude', 'codex']);
 export const DECISION_LABEL = 'besluit-nodig';
@@ -194,17 +194,27 @@ export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mer
 
   const prOf = (number) => pulls.filter((pr) => pr.head.ref === workBranch(number) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase())
     .sort((a, b) => b.number - a.number)[0];
-  const cycleOf = (number) => cycles.find((c) => c.pr === prOf(number)?.number);
+  // readCycles leaves out merges of more than a week ago. Their check on main still counts: a failure
+  // that nobody repaired must not turn into finished work by getting old.
+  const older = new Map();
+  for (const number of packages.keys()) {
+    const pr = prOf(number);
+    if (!pr?.merged_at || cycles.some((c) => c.pr === pr.number)) continue;
+    older.set(pr.number, cycleStep({ pr, mainRuns: await mainRunsOf(github, base, pr, ciWorkflow) }, { now, mergedBy }));
+  }
+  const cycleOf = (number) => {
+    const pr = prOf(number)?.number;
+    return cycles.find((c) => c.pr === pr) ?? older.get(pr);
+  };
   // Finished means merged with a green main. Path filters can mean that no CI ever runs on main, so
   // after half an hour without a run a merge counts too. The issue itself may stay open: a merge by a
-  // workflow does not close it. Beyond the window of readCycles the merged pull request is the evidence,
-  // so finished work is never offered again.
+  // workflow does not close it.
   const isDone = (issue) => {
     const closed = issue.state === 'closed' && issue.state_reason === 'completed';
     if (!packages.has(issue.number)) return closed;
     const pr = prOf(issue.number);
     const cycle = cycleOf(issue.number);
-    if (!cycle) return closed || Boolean(pr?.merged_at);
+    if (!cycle) return closed;
     return cycle.phase === 'done' || (cycle.phase === 'merged' && now.getTime() - Date.parse(pr.merged_at) > MAIN_CI_START_MS);
   };
   const doneIssues = new Set(issues.filter(isDone).map((issue) => issue.number));
@@ -213,8 +223,10 @@ export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mer
   for (const { issue, work } of works) {
     const number = issue.number;
     const cycle = cycleOf(number);
-// Closed without a merge means cancelled, also when a pull request is still open: the holder stops.
-    if (issue.state === 'closed' && !doneIssues.has(number) && !prOf(number)?.merged_at) continue;
+    // Closed without a merge means cancelled, also when a pull request is still open: the holder stops.
+    // After a merge that broke main, "not planned" is how the owner drops the package and frees its files.
+    const dropped = issue.state_reason === 'not_planned' || !prOf(number)?.merged_at;
+    if (issue.state === 'closed' && !doneIssues.has(number) && dropped) continue;
     const { data: comments } = await github.getAll(`${base}/issues/${number}/comments?per_page=100`);
     const claim = claims.get(number);
     const branchAt = claim ? await branchDate(github, base, workBranch(number)) : undefined;
@@ -223,6 +235,21 @@ export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mer
     }, { now, leaseMs, maxAttempts }));
   }
   return { repo, observedAt: now.toISOString(), ciWorkflowFound, packages: states, plan: planWork(states, { agent, maxParallel }), cycles, claims, mergedAt: new Map(pulls.map((pr) => [pr.number, pr.merged_at])) };
+}
+
+// The same runs that readCycles counts for a recent merge.
+async function mainRunsOf(github, base, pr, ciWorkflow = ALL_CHECKS) {
+  const all = ciWorkflow === ALL_CHECKS;
+  const path = all ? `${base}/actions/runs` : `${base}/actions/workflows/${encodeURIComponent(ciWorkflow)}/runs`;
+  try {
+    const { data } = await github.getAll(`${path}?head_sha=${pr.merge_commit_sha}&per_page=100`, 20, (page) => page.workflow_runs);
+    const runs = data.filter((run) => ['push', 'workflow_dispatch'].includes(run.event));
+    return all ? combineRuns(runs) : runs;
+  } catch (error) {
+    // readCycles already reports a workflow that GitHub does not know.
+    if (!all && error.status === 404) return [];
+    throw error;
+  }
 }
 
 async function branchDate(github, base, branch) {
