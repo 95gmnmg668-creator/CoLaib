@@ -43,6 +43,9 @@ GITHUB_TOKEN=... node src/cli.js cycle --repo owner/name
 By default every pull request workflow counts as CI and the owner merges. For a project that runs one
 full CI after the review and has a merge gate, add `--ci-workflow volledige-ci.yml --merged-by gate`.
 
+`overview` combines `snapshot` and `cycle` into one file for the dashboard. Only a merge the owner has to
+do, a cycle that stopped or a red main becomes an owner action. A red main stays one until a newer run is green.
+
 Lessons drawn from it belong in [docs/LEARNING.md](../../docs/LEARNING.md).
 
 Behind a proxy, Node needs `NODE_USE_ENV_PROXY=1`.

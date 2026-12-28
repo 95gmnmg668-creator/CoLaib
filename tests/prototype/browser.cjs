@@ -686,6 +686,44 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
       const signals = await blocked.locator('.snapshot-card .project-signal:not(.project-age)').allTextContents();
       assert.deepEqual(signals, warning ? [warning] : [], states.join());
     }
+    // Running assignments name who is next; finished ones do not keep a project busy.
+    const loadCycles = (page, cycles) => page.getByLabel('CoLaib-statusbestand (JSON)').setInputFiles({
+      name: 'cycles.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+        ...snapshot, humanActions: [], blockers: [], results: [], executions: [], cycles,
+      })),
+    });
+    const cycleUrl = 'https://github.com/example/demo/pull/7';
+    await loadCycles(blocked, [
+      { title: 'Fictieve filters', phase: 'review', waitingOn: 'codex', repairs: 0, url: cycleUrl },
+      { title: 'Fictieve datums', phase: 'repair', waitingOn: 'claude', repairs: 1, url: 'https://example.com/7' },
+      { title: 'Fictieve tellers', phase: 'done', waitingOn: null, repairs: 2 },
+      { title: 'Fictieve proef', phase: 'iets-nieuws', waitingOn: 'iemand', repairs: 0 },
+    ]);
+    await blocked.locator('.snapshot-card .project-status', { hasText: 'Bezig bij laatste signaal' }).waitFor();
+    assert.deepEqual(await blocked.locator('.snapshot-card .project-signal:not(.project-age)').allTextContents(), ['3 opdrachten lopen']);
+    await blocked.locator('.snapshot-card summary').click();
+    // The rows fade in; contrast only counts once they are fully visible.
+    await blocked.locator('.snapshot-card .project-events').evaluate(list => Promise.all(list.getAnimations().map(({ finished }) => finished)));
+    const cycleRows = blocked.locator('.snapshot-card .project-events li');
+    const rowTexts = (await cycleRows.allTextContents()).map(text => text.replace(/\s+/g, ' ').trim());
+    for (const [index, start] of ['Codex is aan zet · Fictieve filters · Review',
+      'Claude is aan zet · Fictieve datums · Herstel · 1 herstelronde',
+      'Klaar · Fictieve tellers · Afgerond, main is groen · 2 herstelrondes',
+      'Onbekend wie aan zet is · Fictieve proef · Status onbekend'].entries()) {
+      assert.ok(rowTexts[index].startsWith(start), rowTexts[index]);
+    }
+    assert.equal(await cycleRows.nth(0).locator('a').getAttribute('href'), cycleUrl);
+    assert.equal(await cycleRows.nth(1).locator('a').count(), 0, 'only GitHub links are allowed');
+    assert.equal(await blocked.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await blocked.evaluate(axe.source);
+    assert.deepEqual(await blocked.evaluate(async () => (await axe.run({
+      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+    })).violations.map(({ id }) => id)), []);
+    await loadCycles(blocked, [{ title: 'Fictieve tellers', phase: 'done', waitingOn: null, repairs: 0 }]);
+    await blocked.locator('.snapshot-card .project-status', { hasText: 'Geen open acties of blokkades' }).waitFor();
+    assert.equal(await blocked.locator('.snapshot-card .project-signal:not(.project-age)').count(), 0);
+    await loadCycles(blocked, [{ title: 'Zonder fase' }]);
+    await blocked.getByText('Dit JSON-bestand is geen CoLaib-momentopname.').waitFor();
     await blocked.close();
     // The content security policy allows the app itself, also in the floating window, and nothing else.
     const guarded = await browser.newPage({ viewport: { width: 800, height: 700 } });

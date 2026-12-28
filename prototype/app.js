@@ -557,6 +557,31 @@ const executionLabels = new Map([
   ['completed', 'Afgerond'], ['failed', 'Mislukt'], ['cancelled', 'Geannuleerd'],
 ]);
 
+// Older snapshots have no assignments. Each phase names what happens; the agent names who does it.
+const cyclePhases = new Map([
+  ['building', 'In ontwikkeling'], ['review_needed', 'Review aanvragen'], ['review', 'Review'],
+  ['repair', 'Herstel'], ['ci_needed', 'CI starten'], ['ci', 'CI loopt'], ['ready', 'Klaar om samen te voegen'],
+  ['main_ci', 'Samengevoegd, controle van main loopt'], ['merged', 'Samengevoegd, geen controle van main gezien'],
+  ['done', 'Afgerond, main is groen'], ['blocked', 'Wacht op nieuwe capaciteit'], ['stuck', 'Vastgelopen'],
+  ['closed', 'Gesloten zonder samenvoegen'],
+]);
+const cycleTurns = new Map([
+  ['claude', 'Claude is aan zet'], ['codex', 'Codex is aan zet'], ['ci', 'GitHub is aan zet'],
+  ['gate', 'GitHub is aan zet'], ['owner', 'Jij bent aan zet'],
+]);
+const finishedPhases = new Set(['done', 'merged', 'closed']);
+const isRunningCycle = item => !finishedPhases.has(item.phase);
+
+function createCycle(item) {
+  const turn = finishedPhases.has(item.phase) ? 'Klaar' : cycleTurns.get(item.waitingOn) ?? 'Onbekend wie aan zet is';
+  const parts = [' · ' + item.title, cyclePhases.get(item.phase) ?? 'Status onbekend'];
+  if (item.repairs > 0) parts.push(item.repairs === 1 ? '1 herstelronde' : item.repairs + ' herstelrondes');
+  const row = createElement('li', '', createElement('strong', '', turn), parts.join(' · '));
+  const source = githubLink(item.url);
+  if (source) row.append(' ', source);
+  return row;
+}
+
 function updateSnapshotAge(card) {
   const snapshotTime = card.querySelector('.snapshot-time');
   const snapshotAge = card.querySelector('.snapshot-age');
@@ -616,7 +641,8 @@ function readText(value) {
 function snapshotState(snapshot) {
   if (snapshot.humanActions.length) return ['decision', 'Wacht op jouw actie', '!', 'action-symbol'];
   if (snapshot.blockers.length) return ['blocked', 'Geblokkeerd', 'Ⅱ', 'blocker-symbol'];
-  if (snapshot.executions.some(item => item.state === 'running')) return ['running', 'Bezig bij laatste signaal', '▶'];
+  if (snapshot.executions.some(item => item.state === 'running')
+    || (snapshot.cycles ?? []).some(isRunningCycle)) return ['running', 'Bezig bij laatste signaal', '▶'];
   // Not knowing, or a failed task, must never look like everything is fine.
   if (snapshot.executions.some(item => item.state === 'failed')) return ['idle', 'Laatste taak mislukt', '!'];
   if (snapshot.executions.some(item => !executionLabels.has(item.state))) return ['idle', 'Status van een taak onbekend', '?'];
@@ -685,10 +711,13 @@ function createSnapshotEntry(snapshot) {
   if (snapshot?.live !== false || typeof snapshot.observedAt !== 'string'
     || !Number.isFinite(Date.parse(snapshot.observedAt))
     || !snapshotGroups.every(([key, , field]) => Array.isArray(snapshot[key])
-      && snapshot[key].every(item => typeof item?.[field] === 'string' && item[field].trim()))) {
+      && snapshot[key].every(item => typeof item?.[field] === 'string' && item[field].trim()))
+    || !(snapshot.cycles === undefined || (Array.isArray(snapshot.cycles)
+      && snapshot.cycles.every(item => readText(item?.title) && readText(item.phase))))) {
     throw new Error('Dit JSON-bestand is geen CoLaib-momentopname.');
   }
-  if (snapshotGroups.reduce((total, [key]) => total + snapshot[key].length, 0) > maxSnapshotItems) {
+  const cycles = snapshot.cycles ?? [];
+  if (snapshotGroups.reduce((total, [key]) => total + snapshot[key].length, cycles.length) > maxSnapshotItems) {
     throw new Error('Deze momentopname bevat meer dan ' + maxSnapshotItems + ' onderdelen.');
   }
 
@@ -699,6 +728,10 @@ function createSnapshotEntry(snapshot) {
     const mark = createElement('span', '', warning[0]);
     mark.setAttribute('aria-hidden', 'true');
     status.append(createElement('span', 'project-signal', mark, ' ' + warning[1]));
+  }
+  const running = cycles.filter(isRunningCycle).length;
+  if (running) {
+    status.append(createElement('span', 'project-signal', running === 1 ? '1 opdracht loopt' : running + ' opdrachten lopen'));
   }
   if (snapshot.results.length) {
     const star = createElement('span', '', '✦');
@@ -716,7 +749,7 @@ function createSnapshotEntry(snapshot) {
   status.append(createElement('span', 'project-signal project-age', 'Momentopname van ', time,
     createElement('span', 'snapshot-age')));
 
-  const events = createElement('ul', 'project-events');
+  const events = createElement('ul', 'project-events', ...cycles.map(createCycle));
   for (const [key, label, field] of snapshotGroups) {
     for (const item of snapshot[key]) events.append(createEvent(key, label, field, item));
   }

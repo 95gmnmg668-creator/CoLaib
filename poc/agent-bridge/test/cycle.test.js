@@ -177,6 +177,31 @@ test('a merge is only done when the CI on the merge commit is green', () => {
   assert.equal(main('cancelled'), 'merged');
 });
 
+test('a gate that does not merge becomes visible', () => {
+  const runs = [{ ...run(SHA_NEW, 'success'), updated_at: at(4) }];
+  const phase = (minute) => step({ comments: reviewed, runs }, { mergedBy: 'gate', now: new Date(at(minute)) }).phase;
+  assert.equal(phase(5), 'ready');
+  assert.equal(phase(20), 'stuck');
+});
+
+test('the gate gets its time from the last thing that became ready, also when that is the review', () => {
+  const runs = [{ ...run(SHA_NEW, 'success', 4), updated_at: at(5) }];
+  const comments = [request(SHA_NEW, 6), state(SHA_NEW, 20)];
+  const phase = (minute) => step({ comments, runs }, { mergedBy: 'gate', ciStartsItself: true, now: new Date(at(minute)) }).phase;
+  assert.equal(phase(21), 'ready');
+  assert.equal(phase(31), 'stuck');
+});
+
+test('the gate gets its time from the slowest workflow', () => {
+  const done = (workflow, minute) => ({ ...run(SHA_NEW, 'success', 0), workflow_id: workflow, updated_at: at(minute) });
+  const comments = [request(SHA_NEW, 1), state(SHA_NEW, 2)];
+  for (const runs of [[done(1, 1), done(2, 20)], [done(2, 20), done(1, 1)]]) {
+    const phase = (minute) => step({ comments, runs }, { mergedBy: 'gate', ciStartsItself: true, now: new Date(at(minute)) }).phase;
+    assert.equal(phase(21), 'ready');
+    assert.equal(phase(31), 'stuck');
+  }
+});
+
 test('without one deciding workflow, the newest run of every workflow has to be green', () => {
   const of = (workflow, conclusion, minute) => ({ ...run(SHA_NEW, conclusion, minute), workflow_id: workflow });
   const outcome = (...runs) => step({ comments: reviewed, runs: combineRuns(runs) }, { ciStartsItself: true }).phase;
