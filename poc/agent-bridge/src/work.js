@@ -126,7 +126,7 @@ export function workState(work, { issue, comments, claim, cycle, branchAt, prAt,
 
   // The owner can add a prerequisite to a package that already runs.
   const open = work.needs.filter((n) => !doneIssues.has(n));
-  if (open.length) return state('waiting', 'package', { reason: `needs ${open.map((n) => `#${n}`).join(', ')}` });
+  if (open.length) return state('waiting', 'package', { openNeeds: open, reason: `needs ${open.map((n) => `#${n}`).join(', ')}` });
   if (cycle?.phase === 'ready' && cycle.waitingOn === 'owner') return state('decision', 'owner', { reason: 'ready to merge' });
 
   if (claim) {
@@ -218,19 +218,20 @@ export function claimConflict(states, issue, { maxParallel = MAX_PARALLEL } = {}
   return states.filter((s) => s.phase === 'busy').length > maxParallel ? `already ${maxParallel} packages at the same time` : null;
 }
 
-export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mergedBy, now = new Date(), leaseMs, maxAttempts, maxParallel }) {
+// `read` is a result of readCycles that the caller already has; reading it twice would double the requests.
+export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mergedBy, now = new Date(), leaseMs, maxAttempts, maxParallel, read }) {
   const base = `/repos/${repo}`;
   const { data: items } = await github.getAll(`${base}/issues?state=all&per_page=100`);
   const issues = items.filter((i) => !i.pull_request && isTrusted(i));
   const works = issues.map((issue) => ({ issue, work: parseWork(issue) })).filter(({ work }) => work);
   const packages = new Map(works.map(({ work }) => [work.issue, work]));
-  const { cycles, ciWorkflowFound } = await readCycles(github, { repo, ciWorkflow, mergedBy, now });
+  const { cycles, ciWorkflowFound } = read ?? await readCycles(github, { repo, ciWorkflow, mergedBy, now });
   const { data: pulls } = await github.getAll(`${base}/pulls?state=all&per_page=100`);
   const claims = await readClaims(github, repo);
 
   const prOf = (number) => pulls.filter((pr) => pr.head.ref === workBranch(number) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase())
     .sort((a, b) => b.number - a.number)[0];
-  // readCycles leaves out merges of more than a week ago. Their check on main still counts: a failure
+  // readCycles leaves out merges from before its window. Their check on main still counts: a failure
   // that nobody repaired must not turn into finished work by getting old.
   const older = new Map();
   for (const number of packages.keys()) {

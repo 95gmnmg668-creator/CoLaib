@@ -569,6 +569,12 @@ const cycleTurns = new Map([
   ['claude', 'Claude is aan zet'], ['codex', 'Codex is aan zet'], ['ci', 'GitHub is aan zet'],
   ['gate', 'GitHub is aan zet'], ['owner', 'Jij bent aan zet'],
 ]);
+// Older snapshots have no work packages.
+const packagePhases = new Map([
+  ['proposed', 'Wacht op jouw akkoord'], ['decision', 'Wacht op jouw besluit'], ['stuck', 'Vastgelopen'],
+  ['busy', 'Opgepakt'], ['stalled', 'Stilgevallen, kan worden hervat'], ['paused', 'Gepauzeerd'],
+  ['ready', 'Kan starten'], ['waiting', 'Wacht op een ander pakket'], ['invalid', 'De opdrachttekst klopt nog niet'],
+]);
 const finishedPhases = new Set(['done', 'merged', 'closed']);
 const isRunningCycle = item => !finishedPhases.has(item.phase);
 
@@ -577,6 +583,24 @@ function createCycle(item) {
   const parts = [' · ' + item.title, cyclePhases.get(item.phase) ?? 'Status onbekend'];
   if (item.repairs > 0) parts.push(item.repairs === 1 ? '1 herstelronde' : item.repairs + ' herstelrondes');
   const row = createElement('li', '', createElement('strong', '', turn), parts.join(' · '));
+  const source = githubLink(item.url);
+  if (source) row.append(' ', source);
+  return row;
+}
+
+// A package with a pull request in the list is already shown there.
+const loosePackages = snapshot => (snapshot.packages ?? [])
+  .filter(item => !(snapshot.cycles ?? []).some(cycle => Number.isInteger(item.pr) && cycle.pr === item.pr));
+
+function createPackage(item) {
+  const queued = ['ready', 'waiting'].includes(item.phase);
+  const turn = queued ? 'In de werkvoorraad' : cycleTurns.get(item.waitingOn) ?? 'Onbekend wie aan zet is';
+  let phase = packagePhases.get(item.phase) ?? 'Status onbekend';
+  const needs = Array.isArray(item.needs) ? item.needs.filter(Number.isInteger) : [];
+  if (item.phase === 'waiting' && needs.length) phase = 'Wacht op ' + needs.map(number => '#' + number).join(', ');
+  const reset = Date.parse(item.resetAt ?? '');
+  if (item.phase === 'paused' && Number.isFinite(reset)) phase += ' tot ' + new Date(reset).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' });
+  const row = createElement('li', '', createElement('strong', '', turn), ' · ' + item.title + ' · ' + phase);
   const source = githubLink(item.url);
   if (source) row.append(' ', source);
   return row;
@@ -642,7 +666,8 @@ function snapshotState(snapshot) {
   if (snapshot.humanActions.length) return ['decision', 'Wacht op jouw actie', '!', 'action-symbol'];
   if (snapshot.blockers.length) return ['blocked', 'Geblokkeerd', 'Ⅱ', 'blocker-symbol'];
   if (snapshot.executions.some(item => item.state === 'running')
-    || (snapshot.cycles ?? []).some(isRunningCycle)) return ['running', 'Bezig bij laatste signaal', '▶'];
+    || (snapshot.cycles ?? []).some(isRunningCycle)
+    || loosePackages(snapshot).some(item => item.phase === 'busy')) return ['running', 'Bezig bij laatste signaal', '▶'];
   // Not knowing, or a failed task, must never look like everything is fine.
   if (snapshot.executions.some(item => item.state === 'failed')) return ['idle', 'Laatste taak mislukt', '!'];
   if (snapshot.executions.some(item => !executionLabels.has(item.state))) return ['idle', 'Status van een taak onbekend', '?'];
@@ -712,12 +737,13 @@ function createSnapshotEntry(snapshot) {
     || !Number.isFinite(Date.parse(snapshot.observedAt))
     || !snapshotGroups.every(([key, , field]) => Array.isArray(snapshot[key])
       && snapshot[key].every(item => typeof item?.[field] === 'string' && item[field].trim()))
-    || !(snapshot.cycles === undefined || (Array.isArray(snapshot.cycles)
-      && snapshot.cycles.every(item => readText(item?.title) && readText(item.phase))))) {
+    || !['cycles', 'packages'].every(key => snapshot[key] === undefined || (Array.isArray(snapshot[key])
+      && snapshot[key].every(item => readText(item?.title) && readText(item.phase))))) {
     throw new Error('Dit JSON-bestand is geen CoLaib-momentopname.');
   }
   const cycles = snapshot.cycles ?? [];
-  if (snapshotGroups.reduce((total, [key]) => total + snapshot[key].length, cycles.length) > maxSnapshotItems) {
+  const packages = loosePackages(snapshot);
+  if (snapshotGroups.reduce((total, [key]) => total + snapshot[key].length, cycles.length + packages.length) > maxSnapshotItems) {
     throw new Error('Deze momentopname bevat meer dan ' + maxSnapshotItems + ' onderdelen.');
   }
 
@@ -729,7 +755,7 @@ function createSnapshotEntry(snapshot) {
     mark.setAttribute('aria-hidden', 'true');
     status.append(createElement('span', 'project-signal', mark, ' ' + warning[1]));
   }
-  const running = cycles.filter(isRunningCycle).length;
+  const running = cycles.filter(isRunningCycle).length + packages.filter(item => item.phase === 'busy').length;
   if (running) {
     status.append(createElement('span', 'project-signal', running === 1 ? '1 opdracht loopt' : running + ' opdrachten lopen'));
   }
@@ -749,7 +775,7 @@ function createSnapshotEntry(snapshot) {
   status.append(createElement('span', 'project-signal project-age', 'Momentopname van ', time,
     createElement('span', 'snapshot-age')));
 
-  const events = createElement('ul', 'project-events', ...cycles.map(createCycle));
+  const events = createElement('ul', 'project-events', ...cycles.map(createCycle), ...packages.map(createPackage));
   for (const [key, label, field] of snapshotGroups) {
     for (const item of snapshot[key]) events.append(createEvent(key, label, field, item));
   }
