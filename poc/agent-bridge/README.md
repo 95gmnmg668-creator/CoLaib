@@ -30,6 +30,15 @@ read-only and states observations with links, not causes. Add `--json` for the r
 GITHUB_TOKEN=... node src/cli.js analyse --repo owner/name --days 14
 ```
 
+`cycle` tells per pull request who has to do what next: review, repair, full CI, merge or the owner.
+It is read-only and derives everything from GitHub, so every session reaches the same answer. The
+dispatch id of a step depends only on the pull request and its head, which prevents a second request.
+After two automatic repairs the cycle stops and asks the owner.
+
+```sh
+GITHUB_TOKEN=... node src/cli.js cycle --repo owner/name --ci-workflow volledige-ci.yml
+```
+
 Lessons drawn from it belong in [docs/LEARNING.md](../../docs/LEARNING.md).
 
 Behind a proxy, Node needs `NODE_USE_ENV_PROXY=1`.

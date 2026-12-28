@@ -36,7 +36,9 @@ export class GitHub {
         this.stats.notModified += 1;
         return { data: cached.data, changed: false, next: cached.next };
       }
-      if (!response.ok) throw new Error(`GitHub GET ${path} failed: ${response.status}`);
+      if (!response.ok) {
+        throw Object.assign(new Error(`GitHub GET ${path} failed: ${response.status}`), { status: response.status });
+      }
       const data = await response.json();
       const etag = response.headers.get('etag');
       const next = /<([^>]+)>;\s*rel="next"/.exec(response.headers.get('link') ?? '')?.[1];
