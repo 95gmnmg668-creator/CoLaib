@@ -46,6 +46,46 @@ full CI after the review and has a merge gate, add `--ci-workflow volledige-ci.y
 `overview` combines `snapshot` and `cycle` into one file for the dashboard. Only a merge the owner has to
 do, a cycle that stopped or a red main becomes an owner action. A red main stays one until a newer run is green.
 
+### Approved backlog
+
+A work package is an issue with a marker in its body. `areas` are the paths it touches, `needs` the
+issues that must be finished first. Without `areas` it never runs next to another package.
+
+```html
+<!-- colaib-work:v1 {"priority":1,"agents":["claude"],"needs":[12],"areas":["src/a.js"]} -->
+```
+
+```sh
+export GITHUB_TOKEN=...
+node src/cli.js work --repo owner/name                                    # state, plan and Codex retries (read-only)
+node src/cli.js work-approve --repo owner/name --issue 5 --source <link>  # dry-run; records the owner's approval
+node src/cli.js work-claim --repo owner/name --issue 5 --session <name> --dir <clone>   # dry-run
+node src/cli.js day --repo owner/name                                     # daily overview in Dutch
+```
+
+One round of an agent: run `work`, take the first package of `plan.next` with `work-claim`, work on
+branch `vakantie/werk-<issue>`, push after every step, and follow the pull request with `cycle`.
+Before each push, `work-claim --action keep` confirms that the package is still held and approved;
+`held: false` means that this session stops, because another one took over or the owner has to decide.
+
+- **Approval** is bound to the exact title and body. Any later edit needs a new approval. Agents and
+  owner share one GitHub account, so GitHub cannot prove who approved: `--source` must point to the
+  owner's own words, and an agent may never approve on its own judgment.
+- **Stopping** a package: add the label `besluit-nodig`, close the issue, or edit its text. The session that
+  holds it stops at its next checkpoint.
+- **A merge that breaks main** stays with the owner and keeps the packages that need it waiting, however
+  old it is. Repair main and repeat the check on that merge, or close the issue as "not planned" to drop
+  it and then remove it from the `needs` of the others.
+- **Claims** are branches `vakantie/claim-<issue>`. GitHub accepts only the first push, so a package
+  has one holder. They stay behind afterwards; the cloud sessions may not delete branches.
+- **Limits.** Codex reports a limit without a reset time: one pull request asks again after three hours,
+  or at the time in `<!-- colaib-reset:v1 {"agent":"codex","resetAt":"..."} -->`. A Claude session that
+  hits its limit writes nothing. After two hours of silence its package may be resumed from its branch;
+  after three stops the owner is asked. `--action pause --reason usage_limit --reset-at <time>` records
+  an expected pause.
+- **Parallel:** at most three packages at a time, never two that touch the same paths. When a
+  waiting package becomes active again and there are too many, the last in line pauses at its next checkpoint.
+
 Lessons drawn from it belong in [docs/LEARNING.md](../../docs/LEARNING.md).
 
 Behind a proxy, Node needs `NODE_USE_ENV_PROXY=1`.

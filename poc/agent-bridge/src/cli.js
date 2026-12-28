@@ -5,6 +5,11 @@
 //   node src/cli.js analyse --repo owner/name [--days 14] [--json]
 //   node src/cli.js overview --repo owner/name [options of snapshot and cycle]   (snapshot plus running assignments)
 //   node src/cli.js cycle --repo owner/name [--ci-workflow file.yml] [--merged-by gate]   (per pull request: who has to do what next)
+//   node src/cli.js work --repo owner/name   (the approved backlog, what may start or resume now, and Codex retries)
+//   node src/cli.js work-approve --repo owner/name --issue N --source <where the owner approved> [--live --allow-write owner/name]
+//   node src/cli.js work-claim --repo owner/name --issue N --session <name> [--action take|keep|pause] [--reason "..." --reset-at <time>]
+//                              [--dir <clone>] [--live --allow-write owner/name]
+//   node src/cli.js day --repo owner/name [--hours 24] [--status-issue N]   (daily overview in Dutch)
 //   node src/cli.js claude --routine trig_... --id <dispatch-id> --text "..." [--live]
 //   node src/cli.js codex --repo owner/name --pr N --head <sha> --id <dispatch-id> [--live --allow-write owner/name]
 //
@@ -22,6 +27,11 @@ import { Ledger } from './ledger.js';
 import { overview } from './overview.js';
 import { snapshot } from './snapshot.js';
 import { ALL_CHECKS, readCycles } from './cycle.js';
+import { readWork, renderApproval } from './work.js';
+import { writeClaim } from './claims.js';
+import { claimWork } from './claim-work.js';
+import { readCapacity } from './capacity.js';
+import { dayReport } from './day.js';
 import { analyse, renderAnalysis } from './analyse.js';
 import { dispatchClaude, dispatchCodex } from './dispatch.js';
 import { GitHubChannel } from './github-channel.js';
@@ -40,6 +50,14 @@ const { positionals, values } = parseArgs({
     days: { type: 'string', default: '14' },
     'ci-workflow': { type: 'string', default: ALL_CHECKS },
     'merged-by': { type: 'string', default: 'owner' },
+    source: { type: 'string' },
+    session: { type: 'string' },
+    action: { type: 'string', default: 'take' },
+    reason: { type: 'string' },
+    'reset-at': { type: 'string' },
+    dir: { type: 'string', default: '.' },
+    hours: { type: 'string', default: '24' },
+    'max-parallel': { type: 'string', default: '3' },
     json: { type: 'boolean', default: false },
     routine: { type: 'string' },
     id: { type: 'string' },
@@ -68,6 +86,39 @@ const command = positionals[0];
 
 const print = (value) => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 
+function issueNumber() {
+  const number = Number(values.issue);
+  if (!Number.isInteger(number) || number < 1) throw new Error('--issue needs an issue number');
+  return number;
+}
+
+// A typing error must not turn a limit off.
+function positive(option) {
+  const number = Number(values[option]);
+  if (!Number.isInteger(number) || number < 1) throw new Error(`--${option} needs a whole number of one or more`);
+  return number;
+}
+
+function writer() {
+  const allow = values['allow-write'];
+  return new GitHub({ token: process.env.GITHUB_TOKEN, allowWrite: values.live && allow.length > 0, writeAllowlist: allow });
+}
+
+function readBacklog(github) {
+  return readWork(github, { repo: values.repo, agent: values.agent, ciWorkflow: values['ci-workflow'], mergedBy: values['merged-by'], maxParallel: positive('max-parallel') });
+}
+
+function claimPackage() {
+  const github = writer();
+  const { repo, session, action, reason, 'reset-at': resetAt, dir, live } = values;
+  if (live) github.assertWritable(repo);
+  return claimWork({
+    read: () => readBacklog(github),
+    write: live ? (current, claim) => writeClaim({ repo, dir, current, claim }) : null,
+    issue: issueNumber(), agent: values.agent, session, action, reason, resetAt, maxParallel: positive('max-parallel'),
+  });
+}
+
 try {
   // Validate options before any network call.
   const ackAuthors = parseAckAuthors(values['ack-author']);
@@ -86,6 +137,30 @@ try {
   } else if (command === 'cycle') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
     print(await readCycles(github, { repo: values.repo, ciWorkflow: values['ci-workflow'], mergedBy: values['merged-by'] }));
+  } else if (command === 'work') {
+    const github = new GitHub({ token: process.env.GITHUB_TOKEN });
+    const { cycles, claims, mergedAt, ...work } = await readBacklog(github);
+    print({ ...work, capacity: await readCapacity(github, { repo: values.repo, cycles }) });
+  } else if (command === 'work-approve') {
+    const github = writer();
+    const path = `/repos/${values.repo}/issues/${issueNumber()}`;
+    const body = renderApproval((await github.get(path)).data, values.source);
+    print(values.live ? { comment: (await github.post(values.repo, `${path}/comments`, { body })).html_url } : { dryRun: true, body });
+  } else if (command === 'work-claim') {
+    print(await claimPackage());
+  } else if (command === 'day') {
+    const github = new GitHub({ token: process.env.GITHUB_TOKEN });
+    const { repo } = values;
+    const work = await readBacklog(github);
+    const status = values['status-issue'] && await snapshot(github, { repo, statusIssue: values['status-issue'], ownerNames: values['owner-name'], ackAuthors });
+    process.stdout.write(dayReport({
+      ...work,
+      capacity: await readCapacity(github, { repo, cycles: work.cycles }),
+      humanActions: status?.humanActions,
+      // What the snapshot derives from pull requests is already in the cycles.
+      blockers: status?.blockers.filter((b) => !b.derived),
+      results: status?.results.filter((r) => !r.derived),
+    }, { hours: positive('hours') }));
   } else if (command === 'claude') {
     print(
       await dispatchClaude({
@@ -151,7 +226,7 @@ try {
     ledger.recordResult(values.id, result);
     print(values.snapshot ? snapshotFromCodexRun(values.repo, result) : result);
   } else {
-    process.stderr.write('usage: cli.js snapshot|overview|analyse|cycle|claude|codex|codex-run|codex-result|command|status [options] (see header of src/cli.js)\n');
+    process.stderr.write('usage: cli.js snapshot|overview|analyse|cycle|work|work-approve|work-claim|day|claude|codex|codex-run|codex-result|command|status [options] (see header of src/cli.js)\n');
     process.exitCode = 2;
   }
 } catch (error) {
