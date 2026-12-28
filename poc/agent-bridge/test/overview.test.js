@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overview, ownerAction } from '../src/overview.js';
+import { overview, ownerAction, STOPS } from '../src/overview.js';
+import { readFileSync } from 'node:fs';
 import { GitHub } from '../src/github.js';
 import { validateRecord } from '../src/protocol.js';
 import { codexState, comment, fakeFetch, pull, SHA_NEW } from './fake-github.js';
@@ -14,6 +15,17 @@ test('only a merge or a stopped cycle asks the owner something', () => {
     const action = ownerAction(cycle({ phase, waitingOn: 'owner' }));
     assert.deepEqual(validateRecord(action), []);
   }
+});
+
+test('a stopped cycle tells the owner what happened and what to do', () => {
+  const stuck = (extra) => ownerAction(cycle({ phase: 'stuck', waitingOn: 'owner', ...extra }));
+  assert.match(stuck({ stop: 'ci_stopped' }).why, /CI is gestopt/);
+  assert.notEqual(stuck({ stop: 'ci_stopped' }).next, stuck({ stop: 'main_red' }).next);
+  assert.match(stuck({ stop: 'new_kind', reason: 'something new' }).why, /something new/);
+  // Every kind the cycle can report has its own explanation, and none is left over.
+  const source = readFileSync(new URL('../src/cycle.js', import.meta.url), 'utf8');
+  const kinds = [...source.matchAll(/stuck\('([a-z_]+)'/g)].map((match) => match[1]);
+  assert.deepEqual([...new Set(kinds)].sort(), Object.keys(STOPS).sort());
 });
 
 test('a missing CI run is not presented as green', () => {

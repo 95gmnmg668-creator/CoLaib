@@ -92,18 +92,20 @@ export function cycleStep(
   const step = (phase, waitingOn, extra = {}) => ({
     pr: pr.number, title: pr.title, url: pr.html_url, headSha, phase, waitingOn, repairs: rounds.total, ...extra,
   });
+  // `stop` says which kind of stop this is, so that an interface can explain it in its own words.
+  const stuck = (stop, reason, evidence) => step('stuck', 'owner', { stop, reason, evidence });
   const repair = (reason) => {
     if (rounds.sameFault > maxRepairs) {
-      return step('stuck', 'owner', { reason: `the same fault came back after ${maxRepairs} automatic repairs: ${reason}` });
+      return stuck('same_fault', `the same fault came back after ${maxRepairs} automatic repairs: ${reason}`);
     }
-    if (rounds.total > maxRounds) return step('stuck', 'owner', { reason: `not right after ${maxRounds} repair rounds: ${reason}` });
+    if (rounds.total > maxRounds) return stuck('too_many_rounds', `not right after ${maxRounds} repair rounds: ${reason}`);
     return step('repair', 'claude', { action: 'repair', dispatchId: `repair-${pr.number}-${headSha.slice(0, 12)}`, reason });
   };
   // Only a red CI is a fault to repair, and `repairRounds` counts exactly those. A CI that was stopped says
   // nothing about the code, and whoever stopped it may have had a reason: no agent starts it again.
   const notGreen = (run) => (RED.has(run.conclusion)
     ? repair(`the CI ended with ${run.conclusion}`)
-    : step('stuck', 'owner', { reason: `the CI did not finish: ${run.conclusion}`, evidence: run.html_url }));
+    : stuck('ci_stopped', `the CI did not finish: ${run.conclusion}`, run.html_url));
 
   if (pr.merged_at) {
     const run = latest(mainRuns.filter((r) => r.head_sha === pr.merge_commit_sha && r.conclusion !== 'skipped'));
@@ -112,7 +114,7 @@ export function cycleStep(
     if (run.conclusion === 'success') return step('done', null);
     // A newer push to main cancels this run and is checked itself. That needs nobody's attention.
     if (run.conclusion === 'cancelled') return step('merged', null, { reason: 'the CI on the merge commit was cancelled', evidence: run.html_url });
-    return step('stuck', 'owner', { reason: `main is not green after the merge: ${run.conclusion}`, evidence: run.html_url });
+    return stuck('main_red', `main is not green after the merge: ${run.conclusion}`, run.html_url);
   }
   if (pr.state !== 'open') return step('closed', null);
   if (pr.draft) return step('building', 'claude');
@@ -130,11 +132,11 @@ export function cycleStep(
   if (review?.state === 'failed') {
     return review.reason === 'usage_limit'
       ? step('blocked', 'codex', { reason: 'Codex reached its usage limit', evidence })
-      : step('stuck', 'owner', { reason: 'the review failed', evidence });
+      : stuck('review_failed', 'the review failed', evidence);
   }
   if (review?.state === 'running') {
     return overdue(review.source.updatedAt, RUN_TIMEOUT_MS)
-      ? step('stuck', 'owner', { reason: 'the review started but did not finish', evidence })
+      ? stuck('review_unfinished', 'the review started but did not finish', evidence)
       : step('review', 'codex', { since: review.source.updatedAt, evidence });
   }
   if (review?.state !== 'completed') {
@@ -147,7 +149,7 @@ export function cycleStep(
     }
     const since = review?.source.updatedAt;
     return overdue(since, START_TIMEOUT_MS)
-      ? step('stuck', 'owner', { reason: 'Codex did not start after the request', evidence })
+      ? stuck('review_not_started', 'Codex did not start after the request', evidence)
       : step('review', 'codex', { since, evidence });
   }
   if (review.findings?.unresolved !== false) return repair('open findings from Codex');
@@ -158,9 +160,11 @@ export function cycleStep(
   if (run.status !== 'completed') return step('ci', 'ci', { since: run.created_at, evidence: run.html_url });
   if (!GREEN.has(run.conclusion)) return notGreen(run);
   // The gate acts once the CI and the review are both ready. When it does not, waiting longer changes nothing.
-  const waiting = [run.updated_at, review.source.updatedAt].every((since) => overdue(since, START_TIMEOUT_MS));
+  // Every workflow counts, not only the one that stands for the combined outcome.
+  const readySince = [review.source.updatedAt, ...runs.filter((r) => r.head_sha === headSha).map((r) => r.updated_at)];
+  const waiting = readySince.every((since) => overdue(since, START_TIMEOUT_MS));
   if (mergedBy === 'gate' && waiting) {
-    return step('stuck', 'owner', { reason: 'the merge gate did not merge a ready pull request', evidence: run.html_url });
+    return stuck('gate_silent', 'the merge gate did not merge a ready pull request', run.html_url);
   }
   return step('ready', mergedBy, { action: 'merge', dispatchId: `merge-${pr.number}-${headSha.slice(0, 12)}`, evidence: run.html_url });
 

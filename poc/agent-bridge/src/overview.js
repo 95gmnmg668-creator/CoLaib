@@ -9,10 +9,23 @@ import { snapshot } from './snapshot.js';
 const REPLACED = /^(codex-review|review-ok):/;
 const keep = (record) => !(record.derived && REPLACED.test(record.id));
 
+// Per kind of stop from the cycle: what happened, and what the owner can do about it.
+export const STOPS = {
+  same_fault: ['Dezelfde fout kwam terug na twee automatische herstelpogingen.', 'Bekijk de fout en kies: nog een poging, een andere aanpak of stoppen.'],
+  too_many_rounds: ['Codex of de CI vond na vijf herstelrondes nog iets.', 'Kies of er nog een ronde komt of dat de opdracht kleiner moet.'],
+  ci_stopped: ['De CI is gestopt voordat er een uitslag was.', 'Start de CI opnieuw, of sluit de opdracht als het stoppen bewust was.'],
+  main_red: ['De wijziging is samengevoegd, maar daarna is de controle van main mislukt.', 'Kies of Claude dit herstelt of de wijziging terugdraait.'],
+  review_failed: ['De review door Codex is mislukt.', 'Bekijk de melding van Codex en vraag daarna een nieuwe review aan.'],
+  review_unfinished: ['Codex begon aan de review, maar was na een uur nog niet klaar.', 'Vraag een nieuwe review aan of wacht nog even.'],
+  review_not_started: ['Codex is niet begonnen, tien minuten na het verzoek.', 'Controleer of Codex voor dit project aanstaat.'],
+  gate_silent: ['Alles is goedgekeurd, maar de mergepoort voegde na tien minuten nog niet samen.', 'Bekijk waarom de mergepoort niet samenvoegde.'],
+};
+
 // Only what the owner has to do personally becomes an action.
 export function ownerAction(cycle) {
   if (cycle.waitingOn !== 'owner') return null;
   const ready = cycle.phase === 'ready';
+  const [stopped, choice] = STOPS[cycle.stop] ?? [`De agents zijn gestopt: ${cycle.reason ?? 'reden onbekend'}.`, 'Kies hoe het verdergaat.'];
   return {
     kind: 'human_action',
     id: `cycle-${cycle.phase}:${cycle.pr}:${cycle.headSha.slice(0, 12)}`,
@@ -20,9 +33,9 @@ export function ownerAction(cycle) {
     what: ready ? `Voeg #${cycle.pr} samen: ${cycle.title}` : `Beslis hoe het verdergaat met #${cycle.pr}: ${cycle.title}`,
     why: ready
       ? `Codex heeft de huidige versie goedgekeurd${cycle.reason ? ', maar er is geen CI gedraaid voor deze wijziging' : ' en de CI is groen'}. In dit project voegen agents niet zelf samen.`
-      : 'De agents komen er zonder jou niet uit en zijn gestopt.',
+      : stopped,
     where: cycle.url,
-    next: ready ? 'Daarna is deze opdracht afgerond.' : 'Na jouw keuze gaan de agents zelf verder.',
+    next: ready ? 'Daarna is deze opdracht afgerond.' : choice,
     derived: true,
     source: { url: cycle.evidence ?? cycle.url },
   };
