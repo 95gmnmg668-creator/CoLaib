@@ -102,13 +102,17 @@ async function claimWork() {
   const { repo, session, action, reason, 'reset-at': resetAt, dir, live } = values;
   const issue = issueNumber();
   const github = writer();
+  let claims;
   if (action === 'take') {
-    const { plan } = await readBacklog(github);
+    // Use the claims the plan was based on. Reading them again could show a claim made in between,
+    // and this session would then take over a package that has just started.
+    const { plan, claims: planned } = await readBacklog(github);
+    claims = planned;
     if (!plan.next.some((n) => n.issue === issue)) {
       return { held: false, reason: plan.held.find((h) => h.issue === issue)?.reason ?? 'this package may not start now' };
     }
   }
-  const current = (await readClaims(github, repo)).get(issue);
+  const current = (claims ?? await readClaims(github, repo)).get(issue);
   const claim = nextClaim(current, { issue, agent: values.agent ?? 'claude', session, action, reason, resetAt });
   if (!live) return { dryRun: true, claim };
   github.assertWritable(repo);
@@ -141,7 +145,7 @@ try {
     print(await readCycles(github, { repo: values.repo, ciWorkflow: values['ci-workflow'] }));
   } else if (command === 'work') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
-    const { cycles, ...work } = await readBacklog(github);
+    const { cycles, claims, ...work } = await readBacklog(github);
     print({ ...work, capacity: await readCapacity(github, { repo: values.repo, cycles }) });
   } else if (command === 'work-approve') {
     const github = writer();

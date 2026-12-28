@@ -151,3 +151,13 @@ test('a claimed package without a work branch yet is busy; an unreadable claim s
   assert.deepEqual(good.plan.next, []);
   await assert.rejects(read('something else'), /claim of #2 is unreadable/);
 });
+
+test('the plan comes with the claims it was based on, so a claim made later is never taken over', async () => {
+  let reads = 0;
+  const path = 'GET /repos/example/demo/git/matching-refs/heads/vakantie/claim-?per_page=100';
+  const routes = backlogRoutes([issue(2)], { [path]: () => { reads += 1; return []; } });
+  const result = await readWork(new GitHub({ fetchImpl: fakeFetch(routes) }), { repo: 'example/demo', now });
+  assert.equal(result.plan.next[0].issue, 2);
+  assert.equal(result.claims.get(2), undefined);
+  assert.equal(reads, 1);
+});
