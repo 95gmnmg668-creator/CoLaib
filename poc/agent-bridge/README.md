@@ -62,8 +62,8 @@ node src/cli.js day --repo owner/name                                     # dail
 
 One round of an agent: run `work`, take the first package of `plan.next` with `work-claim`, work on
 branch `vakantie/werk-<issue>`, push after every step, and follow the pull request with `cycle`.
-Before each push, `work-claim --action keep` confirms that the package is still held; `held: false`
-means another session took over and this one stops.
+Before each push, `work-claim --action keep` confirms that the package is still held and approved;
+`held: false` means that this session stops, because another one took over or the owner has to decide.
 
 - **Approval** is bound to the exact title and body. Any later edit needs a new approval. Agents and
   owner share one GitHub account, so GitHub cannot prove who approved: `--source` must point to the

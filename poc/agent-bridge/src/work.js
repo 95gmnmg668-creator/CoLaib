@@ -166,6 +166,22 @@ export function planWork(states, { agent, maxParallel = MAX_PARALLEL }) {
   return { agent, next, held };
 }
 
+// Why the holder of a package must stop, or null when it may go on.
+export function stopReason(state) {
+  if (!state) return 'this package is not in the backlog any more';
+  return ['done', 'invalid', 'proposed', 'decision', 'stuck'].includes(state.phase) ? state.reason ?? `this package is ${state.phase}` : null;
+}
+
+// Two plans made at the same moment can together give out too much. Checked again after a claim.
+export function claimConflict(states, issue, { maxParallel = MAX_PARALLEL } = {}) {
+  const mine = states.find((s) => s.issue === issue);
+  const stop = stopReason(mine);
+  if (stop) return stop;
+  const clash = states.find((s) => s.issue !== issue && s.attempt && !['done', 'stalled'].includes(s.phase) && areasOverlap(s.areas, mine.areas));
+  if (clash) return `touches the same files as #${clash.issue}`;
+  return states.filter((s) => s.phase === 'busy').length > maxParallel ? `already ${maxParallel} packages at the same time` : null;
+}
+
 export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mergedBy, now = new Date(), leaseMs, maxAttempts, maxParallel }) {
   const base = `/repos/${repo}`;
   const { data: items } = await github.getAll(`${base}/issues?state=all&per_page=100`);

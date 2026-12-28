@@ -25,7 +25,7 @@ import { GitHub } from './github.js';
 import { Ledger } from './ledger.js';
 import { snapshot } from './snapshot.js';
 import { ALL_CHECKS, readCycles } from './cycle.js';
-import { areasOverlap, readWork, renderApproval } from './work.js';
+import { claimConflict, readWork, stopReason, renderApproval } from './work.js';
 import { nextClaim, readClaims, writeClaim } from './claims.js';
 import { readCapacity } from './capacity.js';
 import { dayReport } from './day.js';
@@ -112,6 +112,12 @@ async function claimWork() {
     if (!plan.next.some((n) => n.issue === issue)) {
       return { held: false, reason: plan.held.find((h) => h.issue === issue)?.reason ?? 'this package may not start now' };
     }
+  } else if (action === 'keep') {
+    // An edit after the approval or an open decision also stops the session that already works on it.
+    const { packages, claims: planned } = await readBacklog(github);
+    const stop = stopReason(packages.find((p) => p.issue === issue));
+    if (stop) return { held: false, reason: stop };
+    claims = planned;
   }
   const current = (claims ?? await readClaims(github, repo)).get(issue);
   const claim = nextClaim(current, { issue, agent: values.agent ?? 'claude', session, action, reason, resetAt });
