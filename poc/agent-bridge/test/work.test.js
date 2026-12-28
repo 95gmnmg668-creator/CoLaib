@@ -259,3 +259,23 @@ test('a merge that broke main stays stuck, however old it is', async () => {
   const dropped = await weeksAfterMerge([mainRun('failure')], { state: 'closed', state_reason: 'not_planned' });
   assert.deepEqual(dropped.packages.map((p) => [p.issue, p.phase]), [[3, 'waiting']]);
 });
+
+test('a prerequisite added to a claimed package stops its holder and may use the same files', () => {
+  const item = issue(2, { needs: [9], areas: ['src'] });
+  for (const at of [ago(10), ago(500)]) {
+    const stopped = state(item, { claim: claim({ at }) });
+    assert.equal(stopped.phase, 'waiting');
+    assert.equal(stopReason(stopped), 'needs #9');
+  }
+  assert.equal(state(item, { claim: claim(), doneIssues: new Set([9]) }).phase, 'busy');
+  assert.equal(state(item, { claim: claim(), cycle: { phase: 'ready', waitingOn: 'owner' } }).phase, 'waiting');
+
+  const held = state(item, { claim: claim() });
+  const between = state(issue(9, { needs: [8], areas: ['docs'] }));
+  const first = state(issue(8, { areas: ['src/a'] }));
+  const other = state(issue(7, { areas: ['src/b'] }));
+  const plan = planWork([held, between, first, other], { agent: 'claude' });
+  assert.deepEqual(plan.next.map((n) => n.issue), [8]);
+  assert.deepEqual(plan.held.map((h) => h.issue), [7]);
+  assert.equal(claimConflict([held, between, { ...first, phase: 'busy', attempt: 1 }], 8), null);
+});

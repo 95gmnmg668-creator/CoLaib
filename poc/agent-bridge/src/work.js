@@ -118,8 +118,12 @@ export function workState(work, { issue, comments, claim, cycle, branchAt, prAt,
     return state('proposed', 'owner', { reason: approval === 'changed' ? 'the text changed after the approval' : 'not approved yet' });
   }
   if (issue.labels.some((l) => (l.name ?? l) === DECISION_LABEL)) return state('decision', 'owner', { reason: 'a decision is open on the issue' });
-  if (cycle?.phase === 'ready' && cycle.waitingOn === 'owner') return state('decision', 'owner', { reason: 'ready to merge' });
   if (cycle?.phase === 'stuck') return state('stuck', 'owner', { reason: cycle.reason });
+
+  // The owner can add a prerequisite to a package that already runs.
+  const open = work.needs.filter((n) => !doneIssues.has(n));
+  if (open.length) return state('waiting', 'package', { reason: `needs ${open.map((n) => `#${n}`).join(', ')}` });
+  if (cycle?.phase === 'ready' && cycle.waitingOn === 'owner') return state('decision', 'owner', { reason: 'ready to merge' });
 
   if (claim) {
     if (cycle?.phase === 'blocked') return state('paused', 'codex', { reason: cycle.reason });
@@ -135,9 +139,22 @@ export function workState(work, { issue, comments, claim, cycle, branchAt, prAt,
     if (claim.attempt >= maxAttempts) return state('stuck', 'owner', { reason: `stopped ${maxAttempts} times without finishing` });
     return state('stalled', claim.agent, { reason: 'no activity, probably a usage limit or a stopped session', activityAt: new Date(activity).toISOString() });
   }
-  const open = work.needs.filter((n) => !doneIssues.has(n));
-  if (open.length) return state('waiting', 'package', { reason: `needs ${open.map((n) => `#${n}`).join(', ')}` });
   return state('ready', null);
+}
+
+// A package that was stopped for a prerequisite must not keep the files that this prerequisite needs.
+function waitsFor(states, work, issue) {
+  if (work.phase !== 'waiting') return false;
+  const seen = new Set();
+  const queue = [...work.needs];
+  while (queue.length) {
+    const next = queue.pop();
+    if (next === issue) return true;
+    if (seen.has(next)) continue;
+    seen.add(next);
+    queue.push(...(states.find((s) => s.issue === next)?.needs ?? []));
+  }
+  return false;
 }
 
 // Chooses what this agent may take now. Resuming goes before starting something new.
@@ -154,7 +171,7 @@ export function planWork(states, { agent, maxParallel = MAX_PARALLEL }) {
   for (const work of candidates) {
     // Two sessions that stepped back for each other are both stalled; the first in line goes on.
     const others = work.phase === 'stalled' ? claimed.filter((s) => s.phase !== 'stalled' || next.some((n) => n.issue === s.issue)) : [...claimed, ...started];
-    const clash = others.find((o) => o.issue !== work.issue && areasOverlap(o.areas, work.areas));
+    const clash = others.find((o) => o.issue !== work.issue && areasOverlap(o.areas, work.areas) && !waitsFor(states, o, work.issue));
     if (free <= 0) held.push({ issue: work.issue, reason: `already ${maxParallel} packages at the same time` });
     else if (clash) held.push({ issue: work.issue, reason: `touches the same files as #${clash.issue}` });
     else {
@@ -169,7 +186,7 @@ export function planWork(states, { agent, maxParallel = MAX_PARALLEL }) {
 // Why the holder of a package must stop, or null when it may go on.
 export function stopReason(state) {
   if (!state) return 'this package is not in the backlog any more';
-  return ['done', 'invalid', 'proposed', 'decision', 'stuck'].includes(state.phase) ? state.reason ?? `this package is ${state.phase}` : null;
+  return ['done', 'invalid', 'proposed', 'decision', 'stuck', 'waiting'].includes(state.phase) ? state.reason ?? `this package is ${state.phase}` : null;
 }
 
 // A package can become busy again without a claim, for example when Codex answers after its limit or when
@@ -185,7 +202,7 @@ export function claimConflict(states, issue, { maxParallel = MAX_PARALLEL } = {}
   const mine = states.find((s) => s.issue === issue);
   const stop = stopReason(mine);
   if (stop) return stop;
-  const clash = states.find((s) => s.issue !== issue && s.attempt && !['done', 'stalled'].includes(s.phase) && areasOverlap(s.areas, mine.areas));
+  const clash = states.find((s) => s.issue !== issue && s.attempt && !['done', 'stalled'].includes(s.phase) && areasOverlap(s.areas, mine.areas) && !waitsFor(states, s, issue));
   if (clash) return `touches the same files as #${clash.issue}`;
   return states.filter((s) => s.phase === 'busy').length > maxParallel ? `already ${maxParallel} packages at the same time` : null;
 }
