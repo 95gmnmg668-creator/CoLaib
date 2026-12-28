@@ -63,7 +63,8 @@ export function nextClaim(current, { issue, agent, session, action, reason, rese
 export async function writeClaim({ repo, dir, current, claim, exec = run }) {
   const git = async (...args) => (await exec('git', ['-C', dir, ...args])).stdout.trim();
   const origin = await git('remote', 'get-url', 'origin');
-  if (!origin.toLowerCase().replace(/\.git$/, '').endsWith(`/${repo.toLowerCase()}`)) {
+  // Both https://host/owner/name.git and git@host:owner/name.git.
+  if (/[/:]([^/:]+\/[^/]+?)(\.git)?\/?$/.exec(origin)?.[1]?.toLowerCase() !== repo.toLowerCase()) {
     throw new Error(`${dir} is not a clone of ${repo}`);
   }
   const ref = `refs/heads/${claimBranch(claim.issue)}`;

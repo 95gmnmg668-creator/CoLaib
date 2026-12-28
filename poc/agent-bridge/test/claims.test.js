@@ -52,3 +52,14 @@ test('of two sessions exactly one gets the package, and the old holder notices a
   assert.equal(git('--git-dir', remote, 'rev-parse', claimBranch(4)), second.claim.sha);
   await assert.rejects(writeClaim({ repo: 'example/other', dir: a, claim: taken, exec }), /not a clone/);
 });
+
+test('the clone must belong to the repository, over HTTPS or SSH', async () => {
+  const check = (origin) => writeClaim({
+    repo: 'Example/demo', dir: '.', claim: taken,
+    exec: async (_file, args) => { if (args.includes('get-url')) return { stdout: `${origin}\n` }; throw new Error('origin accepted'); },
+  });
+  for (const origin of ['https://github.com/example/demo.git', 'https://github.com/example/demo', 'git@github.com:example/demo.git', 'ssh://git@github.com/example/demo.git']) {
+    await assert.rejects(check(origin), /origin accepted/, origin);
+  }
+  for (const origin of ['https://github.com/example/demo2', 'git@github.com:other/demo.git']) await assert.rejects(check(origin), /not a clone/, origin);
+});

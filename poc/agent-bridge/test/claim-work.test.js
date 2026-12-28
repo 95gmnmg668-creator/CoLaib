@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { claimWork } from '../src/claim-work.js';
+
+const pack = (issue, phase, extra) => ({ issue, phase, areas: [`f${issue}`], ...(phase === 'ready' ? {} : { attempt: 1 }), ...extra });
+const mine = { issue: 4, agent: 'claude', session: 'one', attempt: 1, state: 'active', sha: 'old' };
+
+// Each read returns the next backlog; the last one repeats.
+function run(backlogs, options) {
+  const writes = [];
+  const read = async () => (backlogs.length > 1 ? backlogs.shift() : backlogs[0]);
+  const write = async (current, claim) => { writes.push([current?.sha, claim.state]); return { held: true, claim: { ...claim, sha: 'new' } }; };
+  return claimWork({ read, write, issue: 4, session: 'one', maxParallel: 3, ...options }).then((result) => ({ result, writes }));
+}
+const backlog = (packages, { next = [], claims = [] } = {}) => ({ packages, plan: { next: next.map((issue) => ({ issue })), held: [] }, claims: new Map(claims) });
+
+test('only a package from the plan can be taken, on the claim that plan has seen', async () => {
+  const refused = await run([backlog([pack(4, 'ready')])], { action: 'take' });
+  assert.deepEqual([refused.result.held, refused.writes], [false, []]);
+  const later = backlog([pack(4, 'busy')], { claims: [[4, { ...mine, session: 'two' }]] });
+  const taken = await run([backlog([pack(4, 'ready')], { next: [4] }), later], { action: 'take' });
+  assert.deepEqual([taken.result.held, taken.writes], [true, [[undefined, 'active']]]);
+});
+
+test('a returning session gives its package back when its place was taken', async () => {
+  const others = [1, 2, 3].map((n) => pack(n, 'busy'));
+  const backlogs = [backlog([pack(4, 'stalled'), ...others], { claims: [[4, mine]] }), backlog([pack(4, 'busy'), ...others])];
+  const { result, writes } = await run(backlogs, { action: 'keep' });
+  assert.match(result.reason, /already 3/);
+  assert.deepEqual(writes, [['old', 'active'], ['new', 'paused']]);
+});
+
+test('keeping a busy package costs one write; an open decision stops it without one', async () => {
+  const busy = await run([backlog([pack(4, 'busy')], { claims: [[4, mine]] })], { action: 'keep' });
+  assert.deepEqual([busy.result.held, busy.writes.length], [true, 1]);
+  const stopped = await run([backlog([pack(4, 'decision', { reason: 'a decision is open' })], { claims: [[4, mine]] })], { action: 'keep' });
+  assert.deepEqual([stopped.result.reason, stopped.writes.length], ['a decision is open', 0]);
+});

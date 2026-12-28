@@ -25,8 +25,9 @@ import { GitHub } from './github.js';
 import { Ledger } from './ledger.js';
 import { snapshot } from './snapshot.js';
 import { ALL_CHECKS, readCycles } from './cycle.js';
-import { claimConflict, readWork, stopReason, renderApproval } from './work.js';
-import { nextClaim, readClaims, writeClaim } from './claims.js';
+import { readWork, renderApproval } from './work.js';
+import { writeClaim } from './claims.js';
+import { claimWork } from './claim-work.js';
 import { readCapacity } from './capacity.js';
 import { dayReport } from './day.js';
 import { analyse, renderAnalysis } from './analyse.js';
@@ -98,41 +99,15 @@ function readBacklog(github) {
   return readWork(github, { repo: values.repo, agent: values.agent, ciWorkflow: values['ci-workflow'], mergedBy: values['merged-by'], maxParallel: Number(values['max-parallel']) });
 }
 
-// Taking a package is allowed only when the plan offers it at this moment.
-async function claimWork() {
-  const { repo, session, action, reason, 'reset-at': resetAt, dir, live } = values;
-  const issue = issueNumber();
+function claimPackage() {
   const github = writer();
-  let claims;
-  if (action === 'take') {
-    // Use the claims the plan was based on. Reading them again could show a claim made in between,
-    // and this session would then take over a package that has just started.
-    const { plan, claims: planned } = await readBacklog(github);
-    claims = planned;
-    if (!plan.next.some((n) => n.issue === issue)) {
-      return { held: false, reason: plan.held.find((h) => h.issue === issue)?.reason ?? 'this package may not start now' };
-    }
-  } else if (action === 'keep') {
-    // An edit after the approval or an open decision also stops the session that already works on it.
-    const { packages, claims: planned } = await readBacklog(github);
-    const stop = stopReason(packages.find((p) => p.issue === issue));
-    if (stop) return { held: false, reason: stop };
-    claims = planned;
-  }
-  const current = (claims ?? await readClaims(github, repo)).get(issue);
-  const claim = nextClaim(current, { issue, agent: values.agent ?? 'claude', session, action, reason, resetAt });
-  if (!live) return { dryRun: true, claim };
-  github.assertWritable(repo);
-  const written = await writeClaim({ repo, dir, current, claim });
-  if (!written.held || action !== 'take') return written;
-  // Another session may have claimed something at the same moment. Whoever sees that this is one too
-  // many steps back; both may do so, which costs a round but never gives two writers.
-  const { packages } = await readBacklog(github);
-  const conflict = claimConflict(packages, issue, { maxParallel: Number(values['max-parallel']) });
-  if (!conflict) return written;
-  const back = nextClaim(written.claim, { issue, agent: claim.agent, session, action: 'pause', reason: conflict });
-  await writeClaim({ repo, dir, current: written.claim, claim: back });
-  return { held: false, reason: conflict };
+  const { repo, session, action, reason, 'reset-at': resetAt, dir, live } = values;
+  if (live) github.assertWritable(repo);
+  return claimWork({
+    read: () => readBacklog(github),
+    write: live ? (current, claim) => writeClaim({ repo, dir, current, claim }) : null,
+    issue: issueNumber(), agent: values.agent, session, action, reason, resetAt, maxParallel: Number(values['max-parallel']),
+  });
 }
 
 try {
@@ -159,7 +134,7 @@ try {
     const body = renderApproval((await github.get(path)).data, values.source);
     print(values.live ? { comment: (await github.post(values.repo, `${path}/comments`, { body })).html_url } : { dryRun: true, body });
   } else if (command === 'work-claim') {
-    print(await claimWork());
+    print(await claimPackage());
   } else if (command === 'day') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
     const { repo } = values;
