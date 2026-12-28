@@ -106,7 +106,7 @@ function inCircle(number, packages) {
 //   busy | done
 export function workState(work, { issue, comments, claim, cycle, branchAt, prAt, doneIssues, packages }, { now, leaseMs = LEASE_MS, maxAttempts = MAX_ATTEMPTS }) {
   const state = (phase, waitingOn, extra = {}) => ({
-    ...work, phase, waitingOn, ...(claim ? { attempt: claim.attempt } : {}), ...(cycle ? { cycle } : {}), ...extra,
+    ...work, phase, waitingOn, ...(claim ? { attempt: claim.attempt, holder: claim.agent } : {}), ...(cycle ? { cycle } : {}), ...extra,
   });
   if (doneIssues.has(work.issue)) return state('done', null);
   if (work.errors.length) return state('invalid', 'claude', { reason: work.errors.join('; ') });
@@ -170,6 +170,14 @@ export function planWork(states, { agent, maxParallel = MAX_PARALLEL }) {
 export function stopReason(state) {
   if (!state) return 'this package is not in the backlog any more';
   return ['done', 'invalid', 'proposed', 'decision', 'stuck'].includes(state.phase) ? state.reason ?? `this package is ${state.phase}` : null;
+}
+
+// A package can become busy again without a claim, for example when Codex answers after its limit or when
+// the owner takes a decision. Its place may be gone by then. All sessions use the same order, so only
+// the last packages in line step back, each at its next checkpoint.
+export function mustYield(states, issue, { maxParallel = MAX_PARALLEL } = {}) {
+  const line = states.filter((s) => s.phase === 'busy').sort((a, b) => a.priority - b.priority || a.issue - b.issue);
+  return line.findIndex((s) => s.issue === issue) >= maxParallel ? `already ${maxParallel} packages at the same time` : null;
 }
 
 // Two plans made at the same moment can together give out too much. Checked again after a claim.

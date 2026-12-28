@@ -1,10 +1,11 @@
 // The owner's daily overview, in Dutch, from facts that were read from GitHub. It never fills gaps:
 // what cannot be known from GitHub is named as unknown.
 
+const AGENT = { claude: 'Claude', codex: 'Codex' };
 const SOLVED = new Set(['ci_needed', 'ci', 'ready', 'merged', 'main_ci', 'done']);
 const PHASE = {
   building: 'wordt gebouwd', review_needed: 'review wordt aangevraagd', review: 'wacht op review van Codex',
-  repair: 'Claude moet iets herstellen', ci_needed: 'tests worden gestart', ci: 'tests lopen', ready: 'klaar om samen te voegen',
+  repair: 'er moet iets hersteld worden', ci_needed: 'tests worden gestart', ci: 'tests lopen', ready: 'klaar om samen te voegen',
   merged: 'samengevoegd, controle van main ontbreekt', main_ci: 'samengevoegd, main wordt getest',
 };
 const REASON = [
@@ -49,7 +50,7 @@ export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanAct
   const since = now.getTime() - hours * 3_600_000;
   const clock = (iso) => new Intl.DateTimeFormat('nl-NL', { timeZone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
   // A claim proves that a session took the package, not that it is working at this moment.
-  const busyText = (p) => [PHASE[p.cycle?.phase] ?? 'opgepakt door Claude', p.activityAt && `laatst actief ${clock(p.activityAt)}`].filter(Boolean).join(', ');
+  const busyText = (p) => [PHASE[p.cycle?.phase], p.holder && `opgepakt door ${AGENT[p.holder] ?? plain(p.holder)}`, p.activityAt && `laatst actief ${clock(p.activityAt)}`].filter(Boolean).join(', ');
   const recent = cycles.filter((c) => Date.parse(mergedAt.get(c.pr) ?? '') >= since);
   const packageCycles = new Set(packages.map((p) => p.cycle?.pr).filter(Boolean));
   const openCycles = cycles.filter((c) => !['done', 'merged', 'main_ci', 'closed'].includes(c.phase));

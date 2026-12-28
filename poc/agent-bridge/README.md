@@ -80,7 +80,8 @@ Before each push, `work-claim --action keep` confirms that the package is still 
   hits its limit writes nothing. After two hours of silence its package may be resumed from its branch;
   after three stops the owner is asked. `--action pause --reason usage_limit --reset-at <time>` records
   an expected pause.
-- **Parallel:** at most three packages at a time, never two that touch the same paths.
+- **Parallel:** at most three packages at a time, never two that touch the same paths. When a
+  waiting package becomes active again and there are too many, the last in line pauses at its next checkpoint.
 
 Lessons drawn from it belong in [docs/LEARNING.md](../../docs/LEARNING.md).
 

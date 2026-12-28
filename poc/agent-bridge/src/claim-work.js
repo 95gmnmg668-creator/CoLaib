@@ -2,7 +2,7 @@
 // claim (writeClaim); without `write` nothing is changed.
 
 import { nextClaim } from './claims.js';
-import { claimConflict, stopReason } from './work.js';
+import { claimConflict, mustYield, stopReason } from './work.js';
 
 export async function claimWork({ read, write, issue, agent = 'claude', session, action, reason, resetAt, maxParallel }) {
   // Use the claims this backlog was based on. Reading them again could show a claim made in between,
@@ -18,9 +18,14 @@ export async function claimWork({ read, write, issue, agent = 'claude', session,
 
   const current = claims.get(issue);
   const claim = nextClaim(current, { issue, agent, session, action, reason, resetAt });
+  const full = action === 'keep' && mustYield(packages, issue, { maxParallel });
+  if (full) {
+    if (write) await write(current, nextClaim(current, { issue, agent, session, action: 'pause', reason: full }));
+    return { held: false, reason: full };
+  }
   if (!write) return { dryRun: true, claim };
   const written = await write(current, claim);
-  // Keeping a package that already had a place changes nothing for the others.
+  // A package that was busy and did not have to yield has its place.
   if (!written.held || action === 'pause' || (action === 'keep' && before.phase === 'busy')) return written;
 
   // Another session may have claimed something at the same moment, or taken the place of a stalled

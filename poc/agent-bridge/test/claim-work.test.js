@@ -36,3 +36,14 @@ test('keeping a busy package costs one write; an open decision stops it without 
   const stopped = await run([backlog([pack(4, 'decision', { reason: 'a decision is open' })], { claims: [[4, mine]] })], { action: 'keep' });
   assert.deepEqual([stopped.result.reason, stopped.writes.length], ['a decision is open', 0]);
 });
+
+test('when a blocked review resumes and its place is gone, only the last package in line steps back', async () => {
+  const busy = (issue, priority) => pack(issue, 'busy', { priority });
+  const last = [busy(4, 3), busy(1, 1), busy(2, 1), busy(3, 2)];
+  const yields = await run([backlog(last, { claims: [[4, mine]] })], { action: 'keep' });
+  assert.match(yields.result.reason, /already 3/);
+  assert.deepEqual([yields.result.held, yields.writes], [false, [['old', 'paused']]]);
+  const first = [busy(4, 1), busy(1, 1), busy(2, 1), busy(3, 2)];
+  const stays = await run([backlog(first, { claims: [[4, mine]] })], { action: 'keep' });
+  assert.deepEqual([stays.result.held, stays.writes], [true, [['old', 'active']]]);
+});
