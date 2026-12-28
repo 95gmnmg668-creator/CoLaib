@@ -2,6 +2,9 @@
 //
 //   review (Codex) -> repair (Claude) -> review ... -> full CI -> merge -> main CI -> done
 //
+// Codex accepts only reviews through GitHub, so it cannot merge. A repository with a merge gate
+// passes `mergedBy: 'gate'`; without one a ready pull request waits for the owner.
+//
 // Everything is derived from GitHub, so any session can take over and two sessions reach the same
 // answer. Nothing here writes. Each step that wakes an agent has a dispatch id that depends only on
 // the pull request and its head: the same situation can never lead to a second request.
@@ -13,7 +16,7 @@ import { CODEX_CONNECTOR_LOGIN, codexReviewExecution } from './adapters/legacy-g
 import { TRUSTED_ASSOCIATIONS } from './snapshot.js';
 
 export const MAX_REPAIRS = 2;
-export const DEFAULT_CI_WORKFLOW = 'volledige-ci.yml';
+export const ALL_CHECKS = 'all';
 const START_TIMEOUT_MS = 10 * 60_000; // Codex normally shows "running" within a minute
 const RUN_TIMEOUT_MS = 60 * 60_000;
 const DISPATCH_RE = /<!--\s*colaib-dispatch:([a-z0-9][a-z0-9._:-]{2,80})\s*-->/g;
@@ -43,9 +46,22 @@ export function repairRounds({ reviews = [], runs = [] }) {
   return heads.size;
 }
 
+// Without one workflow that decides, all pull request workflows on a head count together: one red run
+// makes the head red, and it is only green when every latest run is finished and green.
+export function combineRuns(runs) {
+  const byHead = Map.groupBy(runs, (run) => run.head_sha);
+  return [...byHead.values()].map((onHead) => {
+    const newest = [...Map.groupBy(onHead, (run) => run.workflow_id).values()].map(latest);
+    return newest.find((run) => run.status === 'completed' && !['success', 'skipped', 'neutral'].includes(run.conclusion))
+      ?? newest.find((run) => run.status !== 'completed')
+      ?? newest.find((run) => run.conclusion === 'success')
+      ?? newest[0];
+  });
+}
+
 export function cycleStep(
   { pr, comments = [], reviews = [], runs = [], mainRuns = [] },
-  { now = new Date(), maxRepairs = MAX_REPAIRS, isTrusted = hasRole } = {},
+  { now = new Date(), maxRepairs = MAX_REPAIRS, isTrusted = hasRole, mergedBy = 'owner', ciStartsItself = false } = {},
 ) {
   const headSha = pr.head.sha;
   const rounds = repairRounds({ reviews, runs });
@@ -95,10 +111,12 @@ export function cycleStep(
   if (review.findings?.unresolved !== false) return repair('open findings from Codex');
 
   const run = latest(runs.filter((r) => r.head_sha === headSha && r.conclusion !== 'skipped'));
+  // Path filters can mean that no workflow applies to this change. Say so instead of claiming green.
+  if (!run && ciStartsItself) return step('ready', mergedBy, { action: 'merge', reason: 'no CI ran for this change' });
   if (!run) return step('ci_needed', 'claude', { action: 'start_ci', dispatchId: `ci-${pr.number}-${headSha.slice(0, 12)}` });
   if (run.status !== 'completed') return step('ci', 'ci', { since: run.created_at, evidence: run.html_url });
   if (run.conclusion !== 'success') return repair(`the full CI ended with ${run.conclusion}`);
-  return step('ready', 'codex', { action: 'merge', dispatchId: `merge-${pr.number}-${headSha.slice(0, 12)}`, evidence: run.html_url });
+  return step('ready', mergedBy, { action: 'merge', dispatchId: `merge-${pr.number}-${headSha.slice(0, 12)}`, evidence: run.html_url });
 
   function overdue(since, limit) {
     const at = Date.parse(since ?? '');
@@ -110,30 +128,48 @@ function latest(runs) {
   return runs.reduce((a, b) => (!a || Date.parse(b.created_at) >= Date.parse(a.created_at) ? b : a), undefined);
 }
 
+// A branch name can be used again, or by a fork. Older or foreign runs are not repairs of this one.
+function belongsTo(pr, run) {
+  return run.head_repository?.id === pr.head.repo?.id && Date.parse(run.created_at) >= Date.parse(pr.created_at);
+}
+
 // Reads every open pull request plus the recently merged ones.
-export async function readCycles(github, { repo, ciWorkflow = DEFAULT_CI_WORKFLOW, now = new Date(), mergedWithinDays = 7, isTrusted }) {
+//
+// `ciWorkflow` names the workflow that decides, for a project that runs its full CI after the review.
+// With 'all' every pull request workflow counts, for a project whose CI starts by itself.
+export async function readCycles(github, {
+  repo, ciWorkflow = ALL_CHECKS, mergedBy, now = new Date(), mergedWithinDays = 7, isTrusted,
+}) {
   const base = `/repos/${repo}`;
   const { data: open } = await github.getAll(`${base}/pulls?state=open&per_page=100`);
   const { data: closed } = await github.get(`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=30`);
   const cutoff = now.getTime() - mergedWithinDays * 86_400_000;
   const merged = closed.filter((pr) => Date.parse(pr.merged_at ?? '') >= cutoff);
+  const all = ciWorkflow === ALL_CHECKS;
+  const runsPath = all ? `${base}/actions/runs` : `${base}/actions/workflows/${encodeURIComponent(ciWorkflow)}/runs`;
   // A workflow GitHub does not know has no runs. Say so: a wrong name must not look like waiting.
   let ciWorkflowFound = true;
-  const allRuns = await github.getAll(
-    `${base}/actions/workflows/${encodeURIComponent(ciWorkflow)}/runs?per_page=100`, 20, (data) => data.workflow_runs,
-  ).then(({ data }) => data, (error) => {
-    if (error.status !== 404) throw error;
-    ciWorkflowFound = false;
-    return [];
-  });
+  const readRuns = async (query) => {
+    try {
+      return (await github.getAll(`${runsPath}?${query}&per_page=100`, 20, (data) => data.workflow_runs)).data;
+    } catch (error) {
+      if (all || error.status !== 404) throw error;
+      ciWorkflowFound = false;
+      return [];
+    }
+  };
   const steps = [];
   for (const pr of [...open, ...merged]) {
     const { data: comments } = await github.getAll(`${base}/issues/${pr.number}/comments?per_page=100`);
     const { data: reviews } = await github.getAll(`${base}/pulls/${pr.number}/reviews?per_page=100`);
-    const runs = allRuns.filter((run) => run.head_branch === pr.head.ref && run.event === 'pull_request');
+    const branchRuns = (await readRuns(`event=pull_request&branch=${encodeURIComponent(pr.head.ref)}`))
+      .filter((run) => belongsTo(pr, run));
+    const runs = all ? combineRuns(branchRuns) : branchRuns;
     // A merge by a workflow starts no push run, so the merge gate starts this check itself.
-    const mainRuns = allRuns.filter((run) => ['push', 'workflow_dispatch'].includes(run.event));
-    steps.push(cycleStep({ pr, comments, reviews, runs, mainRuns }, { now, isTrusted }));
+    const mainRuns = pr.merged_at && !all ? await readRuns(`head_sha=${pr.merge_commit_sha}`) : [];
+    steps.push(cycleStep({ pr, comments, reviews, runs, mainRuns }, {
+      now, isTrusted, mergedBy, ciStartsItself: all,
+    }));
   }
   return { repo, observedAt: now.toISOString(), ciWorkflowFound, cycles: steps };
 }

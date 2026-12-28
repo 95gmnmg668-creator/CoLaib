@@ -36,8 +36,11 @@ dispatch id of a step depends only on the pull request and its head, which preve
 After two automatic repairs the cycle stops and asks the owner.
 
 ```sh
-GITHUB_TOKEN=... node src/cli.js cycle --repo owner/name --ci-workflow volledige-ci.yml
+GITHUB_TOKEN=... node src/cli.js cycle --repo owner/name
 ```
+
+By default every pull request workflow counts as CI and the owner merges. For a project that runs one
+full CI after the review and has a merge gate, add `--ci-workflow volledige-ci.yml --merged-by gate`.
 
 Lessons drawn from it belong in [docs/LEARNING.md](../../docs/LEARNING.md).
 

@@ -155,6 +155,8 @@ Sandbox pull request 95gmnmg668-creator/colaib-sandbox#3, no person in between, 
   receives comments, edited comments, reviews and finished checks of the bot as a new turn. This corrects the
   assumption that Claude can only read GitHub at checkpoints. It covers pull requests a session knows about;
   a GitHub trigger on a scheduled task remains the route for a fresh session (label events, owner sets it up).
+- **Take the head for a request from the pushed commit, not from the API.** Right after a push the API once still
+  returned the previous head. Codex reviewed the current head anyway.
 - **Claude → Codex works for reviews only.** A request posted by Claude under the owner's account is accepted.
   A request by `github-actions[bot]` was not (11 December). Coding tasks are refused on issues and on pull
   requests: "Starting coding tasks from PR comments is currently unavailable." So Codex cannot be woken
