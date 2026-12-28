@@ -24,7 +24,7 @@ function state(item, facts = {}) {
 test('an ordinary issue is no work package, a broken marker is reported', () => {
   assert.equal(parseWork(issue(1, {}, { body: 'Just text' })), null);
   assert.match(parseWork(issue(1, {}, { body: '<!-- colaib-work:v1 {oops} -->' })).errors[0], /invalid JSON/);
-  assert.equal(parseWork(issue(1, { priority: 9, agents: ['other'], needs: ['x'], areas: ['/'] })).errors.length, 4);
+  assert.equal(parseWork(issue(1, { priority: 9, agents: ['other'], needs: ['x'], areas: ['..'] })).errors.length, 4);
   assert.equal(state(issue(1, { priority: 9 })).phase, 'invalid');
 });
 
@@ -84,6 +84,11 @@ test('areas overlap by path, and no areas means everything', () => {
   assert.equal(areasOverlap(['src/'], ['./src/a.js']), true);
   assert.equal(areasOverlap(['src/a'], ['src/ab']), false);
   assert.equal(areasOverlap([], ['src/a']), true);
+  for (const root of ['.', './', '/', 'src/..']) assert.equal(areasOverlap([root], ['src/a.js']), true, root);
+  assert.equal(areasOverlap(['src/../shared'], ['shared/x']), true);
+  assert.equal(areasOverlap(['src//a/./b'], ['src/a']), true);
+  for (const area of ['..', '../other', 'src/../../x', 'src/*', 'src\\a', ' ']) assert.equal(parseWork(issue(1, { areas: [area] })).errors.length, 1, area);
+  for (const area of ['.', '/', 'src/..', '..a/b']) assert.deepEqual(parseWork(issue(1, { areas: [area] })).errors, [], area);
 });
 
 const s = (number, phase, extra = {}) => ({ issue: number, title: 't', url: 'u', phase, priority: 3, agents: ['claude'], areas: [`f${number}`], ...extra });

@@ -47,3 +47,11 @@ test('when a blocked review resumes and its place is gone, only the last package
   const stays = await run([backlog(first, { claims: [[4, mine]] })], { action: 'keep' });
   assert.deepEqual([stays.result.held, stays.writes], [true, [['old', 'active']]]);
 });
+
+test('when approved areas start to overlap, only the last of the two steps back', async () => {
+  const busy = (issue, priority) => pack(issue, 'busy', { priority, areas: ['src'] });
+  const last = await run([backlog([busy(4, 2), busy(1, 1)], { claims: [[4, mine]] })], { action: 'keep' });
+  assert.match(last.result.reason, /same files as #1/);
+  const first = await run([backlog([busy(4, 1), busy(1, 2)], { claims: [[4, mine]] })], { action: 'keep' });
+  assert.equal(first.result.held, true);
+});

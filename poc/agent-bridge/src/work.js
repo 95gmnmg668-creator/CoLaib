@@ -8,6 +8,7 @@
 // This file only reads and decides. Claiming (claims.js) is the single write that starts work.
 
 import { createHash } from 'node:crypto';
+import { posix } from 'node:path';
 import { TRUSTED_ASSOCIATIONS } from './snapshot.js';
 import { readClaims, workBranch } from './claims.js';
 import { ALL_CHECKS, combineRuns, cycleStep, readCycles } from './cycle.js';
@@ -49,7 +50,7 @@ export function parseWork(issue) {
   if (!Number.isInteger(priority) || priority < 1 || priority > 5) errors.push('priority must be 1 (first) to 5');
   if (!Array.isArray(agents) || !agents.length || !agents.every((a) => AGENTS.includes(a))) errors.push(`agents must list ${AGENTS.join(' or ')}`);
   if (!Array.isArray(needs) || !needs.every(isIssueNumber)) errors.push('needs must list issue numbers');
-  if (!Array.isArray(areas) || !areas.every((a) => typeof a === 'string' && normalizeArea(a))) errors.push('areas must list paths');
+  if (!Array.isArray(areas) || !areas.every((a) => typeof a === 'string' && isArea(a))) errors.push('areas must list paths inside the repository, without wildcards');
   return errors.length ? { ...base, errors } : { ...base, priority, agents, needs, areas, errors };
 }
 
@@ -73,14 +74,17 @@ export function approvalState(digest, comments) {
   return digests.length ? 'changed' : 'none';
 }
 
-const normalizeArea = (area) => area.trim().replace(/^\.?\//, '').replace(/\/+$/, '');
+// The root of the repository becomes an empty string.
+const normalizeArea = (area) => posix.join('/', area.trim()).replace(/^\/|\/$/g, '');
+// Comparing text cannot see what a wildcard matches, or where a path outside the repository leads.
+const isArea = (area) => Boolean(area.trim()) && !/[*?\\]/.test(area) && !/^\.\.(\/|$)/.test(posix.normalize(area.trim().replace(/^\/+/, '') || '.'));
 
 // A package that names no areas may touch anything, so it never runs next to another one.
 export function areasOverlap(a, b) {
   if (!a.length || !b.length) return true;
   return a.some((x) => b.some((y) => {
     const [p, q] = [normalizeArea(x), normalizeArea(y)];
-    return p === q || p.startsWith(`${q}/`) || q.startsWith(`${p}/`);
+    return !p || !q || p === q || p.startsWith(`${q}/`) || q.startsWith(`${p}/`);
   }));
 }
 
@@ -189,12 +193,19 @@ export function stopReason(state) {
   return ['done', 'invalid', 'proposed', 'decision', 'stuck', 'waiting'].includes(state.phase) ? state.reason ?? `this package is ${state.phase}` : null;
 }
 
-// A package can become busy again without a claim, for example when Codex answers after its limit or when
-// the owner takes a decision. Its place may be gone by then. All sessions use the same order, so only
-// the last packages in line step back, each at its next checkpoint.
+// A busy package can lose its place without a new claim: Codex answers after its limit, the owner takes a
+// decision, or the owner approves other areas. All sessions go through the same line, so of two that
+// cannot run together only the last one steps back, at its next checkpoint.
 export function mustYield(states, issue, { maxParallel = MAX_PARALLEL } = {}) {
   const line = states.filter((s) => s.phase === 'busy').sort((a, b) => a.priority - b.priority || a.issue - b.issue);
-  return line.findIndex((s) => s.issue === issue) >= maxParallel ? `already ${maxParallel} packages at the same time` : null;
+  const placed = [];
+  for (const work of line) {
+    const clash = placed.find((s) => areasOverlap(s.areas, work.areas));
+    const reason = clash ? `touches the same files as #${clash.issue}` : placed.length >= maxParallel ? `already ${maxParallel} packages at the same time` : null;
+    if (work.issue === issue) return reason;
+    if (!reason) placed.push(work);
+  }
+  return null;
 }
 
 // Two plans made at the same moment can together give out too much. Checked again after a claim.
