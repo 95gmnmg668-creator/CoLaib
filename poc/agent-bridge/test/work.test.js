@@ -186,3 +186,29 @@ test('after a claim, one package too many or one on the same files steps back', 
   assert.match(claimConflict([busy(1, { areas: ['src'] }), busy(2, { areas: ['src/a'] })], 2), /same files as #1/);
   assert.equal(claimConflict([s(1, 'stalled', { attempt: 1, areas: ['src'] }), busy(2, { areas: ['src'] })], 2), null);
 });
+
+test('a cancelled package stops, also when its pull request is still open', async () => {
+  const base = '/repos/example/demo';
+  const closed = issue(2, {}, { state: 'closed', state_reason: 'not_planned' });
+  const pr = {
+    number: 7, title: 't', state: 'open', draft: true, html_url: 'u', created_at: ago(60), updated_at: ago(1), merged_at: null, labels: [],
+    head: { sha: SHA_NEW, ref: 'vakantie/werk-2', repo: { id: 1, full_name: 'example/demo' } },
+  };
+  const backlog = fakeFetch(backlogRoutes([closed], {
+    [`GET ${base}/git/matching-refs/heads/vakantie/claim-?per_page=100`]: [{ ref: 'refs/heads/vakantie/claim-2', object: { sha: SHA_NEW } }],
+    [`GET ${base}/git/commits/${SHA_NEW}`]: {
+      sha: SHA_NEW, message: JSON.stringify({ issue: 2, agent: 'claude', session: 's1', attempt: 1, state: 'active' }), committer: { date: ago(5) },
+    },
+  }));
+  const fetchImpl = async (url, init) => {
+    const path = url.replace('https://api.github.com', '');
+    const data = /\/pulls\?state=(open|all)/.test(path) ? [pr]
+      : /\/actions\//.test(path) ? { workflow_runs: [] }
+        : /\/pulls|\/issues\/7\//.test(path) ? [] : undefined;
+    return data ? fakeFetch({ [`GET ${path}`]: data })(url, init) : backlog(url, init);
+  };
+  const result = await readWork(new GitHub({ fetchImpl }), { repo: 'example/demo', now });
+  assert.equal(result.cycles.length, 1);
+  assert.deepEqual(result.packages, []);
+  assert.match(stopReason(result.packages.find((p) => p.issue === 2)), /not in the backlog/);
+});

@@ -208,7 +208,8 @@ export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mer
   for (const { issue, work } of works) {
     const number = issue.number;
     const cycle = cycleOf(number);
-    if (issue.state === 'closed' && !doneIssues.has(number) && !cycle) continue; // cancelled
+// Closed without a merge means cancelled, also when a pull request is still open: the holder stops.
+    if (issue.state === 'closed' && !doneIssues.has(number) && !prOf(number)?.merged_at) continue;
     const { data: comments } = await github.getAll(`${base}/issues/${number}/comments?per_page=100`);
     const claim = claims.get(number);
     const branchAt = claim ? await branchDate(github, base, workBranch(number)) : undefined;

@@ -41,3 +41,10 @@ test('a claimed package is shown as last seen, not as running now', () => {
   assert.match(text, /\[A\].*opgepakt door Claude, laatst actief 28 december.*07:00/);
   assert.doesNotMatch(text, /is bezig|Loopt nu/);
 });
+
+test('a human action keeps its why, where and next', () => {
+  const action = { what: 'Approve release', why: 'It costs money', where: 'https://example.com/settings', next: 'Claude publishes', source: { url: 'https://github.com/c' } };
+  assert.match(report({ humanActions: [action] }),
+    /\[Approve release\]\(https:\/\/github\.com\/c\)\. Waarom: It costs money\. Waar: https:\/\/example\.com\/settings\. Daarna: Claude publishes/);
+  assert.match(report({ humanActions: [{ what: 'Old style', why: '', where: 'here', next: '' }] }), /- Old style\. Waar: here\n/);
+});

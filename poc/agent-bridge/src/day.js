@@ -34,6 +34,16 @@ export function dutchReason(reason = '') {
 // Titles come from issues; keep them from breaking out of the link or the line.
 const link = (item) => `[${String(item.title).replace(/[\r\n]+/g, ' ').replace(/[[\]<>`]/g, '')}](${item.url})`;
 
+const plain = (text) => String(text).replace(/\s+/g, ' ').replace(/[<>`]/g, '').trim();
+
+// AGENTS.md: a human action says what, why, where and what happens next.
+function actionText(action) {
+  const parts = [['Waarom', action.why], ['Waar', action.where], ['Daarna', action.next]]
+    .filter(([, text]) => text).map(([name, text]) => `${name}: ${plain(text)}`);
+  const what = action.source?.url ? link({ title: action.what, url: action.source.url }) : plain(action.what);
+  return [what, ...parts].join('. ');
+}
+
 export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanActions = [] }, { now = new Date(), hours = 24, timeZone = 'Europe/Amsterdam' } = {}) {
   const since = now.getTime() - hours * 3_600_000;
   const clock = (iso) => new Intl.DateTimeFormat('nl-NL', { timeZone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
@@ -48,7 +58,7 @@ export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanAct
   const owner = [
     ...packages.filter((p) => p.waitingOn === 'owner').map((p) => `${link(p)}: ${dutchReason(p.reason)}`),
     ...loose.filter((c) => c.waitingOn === 'owner').map((c) => `${link(c)}: ${dutchReason(c.reason ?? 'ready to merge')}`),
-    ...humanActions.map((a) => (a.source?.url ? `${link({ title: a.what, url: a.source.url })}` : a.what)),
+    ...humanActions.map(actionText),
   ];
   const codex = capacity.codex;
   const sections = [
