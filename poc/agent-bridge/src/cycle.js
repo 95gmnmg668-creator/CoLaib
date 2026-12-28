@@ -9,18 +9,21 @@
 // answer. Nothing here writes. Each step that wakes an agent has a dispatch id that depends only on
 // the pull request and its head: the same situation can never lead to a second request.
 //
-// Loop guard: at most `maxRepairs` automatic repairs per pull request. Which finding is "the same
-// fault" cannot be established reliably, so every repair counts. That stops earlier, never later.
+// Loop guard: at most `maxRepairs` automatic repairs for the same fault, and at most `maxRounds` for one
+// pull request whatever the faults are. The same fault means the same finding title in the same file, or
+// a red CI. A reviewer can word one fault in two ways; the total limit covers that.
 
 import { CODEX_CONNECTOR_LOGIN, codexReviewExecution } from './adapters/legacy-github.js';
 import { TRUSTED_ASSOCIATIONS } from './snapshot.js';
 
 export const MAX_REPAIRS = 2;
+export const MAX_ROUNDS = 5;
 export const ALL_CHECKS = 'all';
 const START_TIMEOUT_MS = 10 * 60_000; // Codex normally shows "running" within a minute
 const RUN_TIMEOUT_MS = 60 * 60_000;
 const DISPATCH_RE = /<!--\s*colaib-dispatch:([a-z0-9][a-z0-9._:-]{2,80})\s*-->/g;
 const FINDINGS_RE = /<!--\s*codex-review-turn:[0-9a-f]+:findings\s*-->/;
+const FINDING_RE = /<!--\s*codex-code-review-finding:/;
 const RED = new Set(['failure', 'timed_out', 'startup_failure', 'action_required']);
 
 export const reviewDispatchId = (pr, headSha) => `review-${pr}-${headSha.slice(0, 12)}`;
@@ -34,16 +37,28 @@ export function sentDispatches(comments, isTrusted = hasRole) {
     .flatMap((c) => [...(c.body ?? '').matchAll(DISPATCH_RE)].map((m) => m[1])));
 }
 
-// Distinct heads that were sent back: by Codex with findings, or by a red CI.
-export function repairRounds({ reviews = [], runs = [] }) {
+const findingTitle = (body) => (/\*\*(.+?)\*\*/s.exec(body)?.[1] ?? '').replace(/<[^>]+>|!\[[^\]]*\]\([^)]*\)/g, '').trim();
+
+// Counts the heads that were sent back: in total, and for the fault that came back most often.
+export function repairRounds({ reviews = [], findings = [], runs = [] }) {
   const heads = new Set();
+  const byFault = new Map();
+  const add = (fault, head) => {
+    heads.add(head);
+    if (fault) byFault.set(fault, (byFault.get(fault) ?? new Set()).add(head));
+  };
   for (const review of reviews) {
-    if (isCodex(review) && FINDINGS_RE.test(review.body ?? '')) heads.add(review.commit_id);
+    if (isCodex(review) && FINDINGS_RE.test(review.body ?? '')) add(null, review.commit_id);
+  }
+  for (const finding of findings) {
+    if (isCodex(finding) && FINDING_RE.test(finding.body ?? '')) {
+      add(`${finding.path}: ${findingTitle(finding.body)}`, finding.original_commit_id);
+    }
   }
   for (const run of runs) {
-    if (run.status === 'completed' && RED.has(run.conclusion)) heads.add(run.head_sha);
+    if (run.status === 'completed' && RED.has(run.conclusion)) add('ci', run.head_sha);
   }
-  return heads.size;
+  return { total: heads.size, sameFault: Math.max(0, ...[...byFault.values()].map((set) => set.size)) };
 }
 
 // Without one workflow that decides, all pull request workflows on a head count together: one red run
@@ -60,20 +75,27 @@ export function combineRuns(runs) {
 }
 
 export function cycleStep(
-  { pr, comments = [], reviews = [], runs = [], mainRuns = [] },
-  { now = new Date(), maxRepairs = MAX_REPAIRS, isTrusted = hasRole, mergedBy = 'owner', ciStartsItself = false } = {},
+  { pr, comments = [], reviews = [], findings = [], runs = [], mainRuns = [] },
+  {
+    now = new Date(), maxRepairs = MAX_REPAIRS, maxRounds = MAX_ROUNDS,
+    isTrusted = hasRole, mergedBy = 'owner', ciStartsItself = false,
+  } = {},
 ) {
   const headSha = pr.head.sha;
-  const rounds = repairRounds({ reviews, runs });
+  const rounds = repairRounds({ reviews, findings, runs });
   const step = (phase, waitingOn, extra = {}) => ({
-    pr: pr.number, title: pr.title, url: pr.html_url, headSha, phase, waitingOn, repairs: Math.min(rounds, maxRepairs), ...extra,
+    pr: pr.number, title: pr.title, url: pr.html_url, headSha, phase, waitingOn, repairs: rounds.total, ...extra,
   });
-  const repair = (reason) => (rounds > maxRepairs
-    ? step('stuck', 'owner', { reason: `still not right after ${maxRepairs} automatic repairs: ${reason}` })
-    : step('repair', 'claude', { action: 'repair', dispatchId: `repair-${pr.number}-${headSha.slice(0, 12)}`, reason }));
+  const repair = (reason) => {
+    if (rounds.sameFault > maxRepairs) {
+      return step('stuck', 'owner', { reason: `the same fault came back after ${maxRepairs} automatic repairs: ${reason}` });
+    }
+    if (rounds.total > maxRounds) return step('stuck', 'owner', { reason: `not right after ${maxRounds} repair rounds: ${reason}` });
+    return step('repair', 'claude', { action: 'repair', dispatchId: `repair-${pr.number}-${headSha.slice(0, 12)}`, reason });
+  };
 
   if (pr.merged_at) {
-    const run = latest(mainRuns.filter((r) => r.head_sha === pr.merge_commit_sha));
+    const run = latest(mainRuns.filter((r) => r.head_sha === pr.merge_commit_sha && r.conclusion !== 'skipped'));
     if (!run) return step('merged', null, { reason: 'no CI run on the merge commit' });
     if (run.status !== 'completed') return step('main_ci', 'ci', { since: run.created_at });
     if (run.conclusion === 'success') return step('done', null);
@@ -162,12 +184,18 @@ export async function readCycles(github, {
   for (const pr of [...open, ...merged]) {
     const { data: comments } = await github.getAll(`${base}/issues/${pr.number}/comments?per_page=100`);
     const { data: reviews } = await github.getAll(`${base}/pulls/${pr.number}/reviews?per_page=100`);
-    const branchRuns = (await readRuns(`event=pull_request&branch=${encodeURIComponent(pr.head.ref)}`))
-      .filter((run) => belongsTo(pr, run));
+    const { data: findings } = await github.getAll(`${base}/pulls/${pr.number}/comments?per_page=100`);
+    // One named workflow counts however it was started; otherwise only what the pull request started.
+    const branch = `branch=${encodeURIComponent(pr.head.ref)}`;
+    const branchRuns = (await readRuns(all ? `event=pull_request&${branch}` : branch)).filter((run) => belongsTo(pr, run));
     const runs = all ? combineRuns(branchRuns) : branchRuns;
-    // A merge by a workflow starts no push run, so the merge gate starts this check itself.
-    const mainRuns = pr.merged_at && !all ? await readRuns(`head_sha=${pr.merge_commit_sha}`) : [];
-    steps.push(cycleStep({ pr, comments, reviews, runs, mainRuns }, {
+    // Scheduled and comment runs also carry the newest main commit, but say nothing about this merge.
+    // A merge by a workflow starts no push run, so the merge gate dispatches the check itself.
+    const onMain = pr.merged_at
+      ? (await readRuns(`head_sha=${pr.merge_commit_sha}`)).filter((run) => ['push', 'workflow_dispatch'].includes(run.event))
+      : [];
+    const mainRuns = all ? combineRuns(onMain) : onMain;
+    steps.push(cycleStep({ pr, comments, reviews, findings, runs, mainRuns }, {
       now, isTrusted, mergedBy, ciStartsItself: all,
     }));
   }

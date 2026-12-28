@@ -33,7 +33,8 @@ GITHUB_TOKEN=... node src/cli.js analyse --repo owner/name --days 14
 `cycle` tells per pull request who has to do what next: review, repair, full CI, merge or the owner.
 It is read-only and derives everything from GitHub, so every session reaches the same answer. The
 dispatch id of a step depends only on the pull request and its head, which prevents a second request.
-After two automatic repairs the cycle stops and asks the owner.
+The cycle stops and asks the owner when the same fault comes back after two automatic repairs, or after
+five repair rounds in total.
 
 ```sh
 GITHUB_TOKEN=... node src/cli.js cycle --repo owner/name

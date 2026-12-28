@@ -77,16 +77,34 @@ test('a red CI goes back to the developer, a green one is ready to merge', () =>
   assert.equal(step({ comments: reviewed, runs: [run(SHA_NEW, 'success')] }, { mergedBy: 'gate' }).waitingOn, 'gate');
 });
 
-test('the third time back stops the cycle and asks the owner', () => {
+const finding = (sha, title, path = 'a.js') => ({
+  user: { login: CODEX }, path, original_commit_id: sha,
+  body: `**<sub>![P2 Badge](https://img.shields.io/badge/P2)</sub>  ${title}**\n\nText\n<!-- codex-code-review-finding:v1 -->`,
+});
+const sha = (digit) => String(digit).repeat(40);
+
+test('the same fault is repaired twice at most, then the owner decides', () => {
   const comments = [request(SHA_NEW, 1), state(SHA_NEW, 2, { findings: true, unresolved: true })];
-  const two = [findings('1'.repeat(40)), findings(SHA_NEW)];
-  assert.equal(step({ comments, reviews: two }).phase, 'repair');
-  const three = step({ comments, reviews: two, runs: [run('2'.repeat(40), 'failure')] });
-  assert.deepEqual([three.phase, three.waitingOn, three.action], ['stuck', 'owner', undefined]);
+  const twice = [finding(sha(1), 'Off by one'), finding(SHA_NEW, 'Off by one')];
+  assert.equal(step({ comments, findings: twice }).phase, 'repair');
+  const again = step({ comments, findings: [...twice, finding(sha(2), 'Off by one')] });
+  assert.deepEqual([again.phase, again.waitingOn, again.action], ['stuck', 'owner', undefined]);
+  const red = [run(sha(1), 'failure'), run(sha(2), 'failure'), run(SHA_NEW, 'failure')];
+  assert.equal(step({ comments: reviewed, runs: red }).phase, 'stuck');
+});
+
+test('different faults may continue, up to a total limit', () => {
+  const comments = [request(SHA_NEW, 1), state(SHA_NEW, 2, { findings: true, unresolved: true })];
+  const different = (count) => Array.from({ length: count }, (_, i) => finding(sha(i), `Fault ${i}`));
+  assert.equal(step({ comments, findings: different(5) }).phase, 'repair');
+  assert.equal(step({ comments, findings: different(6) }).phase, 'stuck');
 });
 
 test('findings and a red CI on one head are one round', () => {
-  assert.equal(repairRounds({ reviews: [findings(SHA_NEW), findings(SHA_NEW)], runs: [run(SHA_NEW, 'failure')] }), 1);
+  const rounds = repairRounds({
+    reviews: [findings(SHA_NEW)], findings: [finding(SHA_NEW, 'One'), finding(SHA_NEW, 'Two')], runs: [run(SHA_NEW, 'failure')],
+  });
+  assert.deepEqual(rounds, { total: 1, sameFault: 1 });
 });
 
 test('silence is not progress: a review that does not start or finish becomes visible', () => {
@@ -131,6 +149,7 @@ const lists = (open) => ({
 const details = (number, comments = []) => ({
   [`GET ${base}/issues/${number}/comments?per_page=100`]: comments,
   [`GET ${base}/pulls/${number}/reviews?per_page=100`]: [],
+  [`GET ${base}/pulls/${number}/comments?per_page=100`]: [],
 });
 
 test('several pull requests are followed next to each other', async () => {
@@ -161,8 +180,8 @@ test('runs of an earlier pull request or a fork with the same branch name do not
   const phase = async (runs) => (await readCycles(
     new GitHub({ fetchImpl: fakeFetch(routes(runs)) }), { repo: 'example/demo', now },
   )).cycles[0].phase;
-  assert.equal(await phase([failed('1', 0, 1), failed('2', 3, 2)]), 'repair');
-  assert.equal(await phase([failed('1', 2, 1), failed('2', 3, 1)]), 'stuck');
+  assert.equal(await phase([failed('1', 0, 1), failed('2', 3, 2), failed('3', 4, 1)]), 'repair');
+  assert.equal(await phase([failed('1', 2, 1), failed('2', 3, 1), failed('3', 4, 1)]), 'stuck');
 });
 
 test('an unknown CI workflow is reported, other errors are not hidden', async () => {
@@ -173,4 +192,31 @@ test('an unknown CI workflow is reported, other errors are not hidden', async ()
   const failing = async (url) => (url.includes('/actions/')
     ? { ok: false, status: 500, headers: { get: () => null } } : fakeFetch(routes)(url));
   await assert.rejects(readCycles(new GitHub({ fetchImpl: failing }), options), /500/);
+});
+
+test('one named workflow counts however it was started', async () => {
+  const pr = { ...pull(7, SHA_NEW), created_at: at(0), head: { sha: SHA_NEW, ref: 'seven', repo: { id: 1 } } };
+  const dispatched = { ...run(SHA_NEW, 'success'), event: 'workflow_dispatch', head_repository: { id: 1 } };
+  const github = new GitHub({ fetchImpl: fakeFetch({
+    ...lists([pr]), ...details(7, reviewed),
+    [`GET ${base}/actions/workflows/full.yml/runs?branch=seven&per_page=100`]: { workflow_runs: [dispatched] },
+  }) });
+  const { cycles } = await readCycles(github, { repo: 'example/demo', now, ciWorkflow: 'full.yml' });
+  assert.equal(cycles[0].phase, 'ready');
+});
+
+test('after a merge the workflows on the merge commit count, scheduled runs do not', async () => {
+  const merge = sha(9);
+  const pr = { ...pull(7, SHA_NEW), state: 'closed', merged_at: at(3), merge_commit_sha: merge, head: { sha: SHA_NEW, ref: 'seven' } };
+  const phase = async (...runs) => (await readCycles(new GitHub({ fetchImpl: fakeFetch({
+    ...lists([]), ...details(7, reviewed),
+    [`GET ${base}/pulls?state=closed&sort=updated&direction=desc&per_page=30`]: [pr],
+    [`GET ${base}/actions/runs?event=pull_request&branch=seven&per_page=100`]: { workflow_runs: [] },
+    [`GET ${base}/actions/runs?head_sha=${merge}&per_page=100`]: { workflow_runs: runs },
+  }) }), { repo: 'example/demo', now })).cycles[0].phase;
+  const on = (workflow, event, conclusion) => ({ ...run(merge, conclusion), workflow_id: workflow, event });
+  assert.equal(await phase(on(1, 'push', 'success'), on(2, 'push', 'success')), 'done');
+  assert.equal(await phase(on(1, 'push', 'success'), on(2, 'push', 'failure')), 'stuck');
+  assert.equal(await phase(on(1, 'push', null)), 'main_ci');
+  assert.equal(await phase(on(1, 'schedule', 'success')), 'merged');
 });
