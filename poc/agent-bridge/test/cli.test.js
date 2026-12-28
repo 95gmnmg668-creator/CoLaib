@@ -38,3 +38,10 @@ test('CLI parses --ack-author agent=login and rejects malformed values', async (
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /agent=login/);
 });
+
+test('a typing error in a limit is refused instead of turning the limit off', () => {
+  for (const args of [['work', '--max-parallel', 'three'], ['day', '--hours', '0']]) {
+    const bad = spawnSync(process.execPath, [cli, ...args, '--repo', 'x/y'], { encoding: 'utf8' });
+    assert.equal(bad.status, 1);
+  }
+});

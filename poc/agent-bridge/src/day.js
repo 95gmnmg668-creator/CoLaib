@@ -37,14 +37,15 @@ const link = (item) => `[${String(item.title).replace(/[\r\n]+/g, ' ').replace(/
 const plain = (text) => String(text).replace(/\s+/g, ' ').replace(/[<>`]/g, '').trim();
 
 // AGENTS.md: a human action says what, why, where and what happens next.
+const recordText = (record) => (record.source?.url ? link({ title: record.what, url: record.source.url }) : plain(record.what));
+
 function actionText(action) {
   const parts = [['Waarom', action.why], ['Waar', action.where], ['Daarna', action.next]]
-    .filter(([, text]) => text).map(([name, text]) => `${name}: ${plain(text)}`);
-  const what = action.source?.url ? link({ title: action.what, url: action.source.url }) : plain(action.what);
-  return [what, ...parts].join('. ');
+    .filter(([, text]) => text).map(([name, text]) => `${name}: ${plain(text).replace(/\.$/, '')}`);
+  return [recordText(action).replace(/\.$/, ''), ...parts].join('. ');
 }
 
-export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanActions = [] }, { now = new Date(), hours = 24, timeZone = 'Europe/Amsterdam' } = {}) {
+export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanActions = [], blockers = [], results = [] }, { now = new Date(), hours = 24, timeZone = 'Europe/Amsterdam' } = {}) {
   const since = now.getTime() - hours * 3_600_000;
   const clock = (iso) => new Intl.DateTimeFormat('nl-NL', { timeZone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
   // A claim proves that a session took the package, not that it is working at this moment.
@@ -63,6 +64,8 @@ export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanAct
   const codex = capacity.codex;
   const sections = [
     ['Jij beslist', owner],
+    ['Blokkades', blockers.map((b) => `${recordText(b)}${b.since ? `, sinds ${clock(b.since)}` : ''}`)],
+    ['Nieuwe resultaten', results.map(recordText)],
     ['Afgerond', recent.map((c) => `${link(c)}${c.phase === 'done' ? '' : `: ${PHASE[c.phase] ?? dutchReason(c.reason)}`}`)],
     ['Onder handen', [
       ...packages.filter((p) => p.phase === 'busy').map((p) => `${link(p)}: ${busyText(p)}`),

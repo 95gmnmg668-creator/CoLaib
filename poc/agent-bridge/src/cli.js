@@ -90,13 +90,20 @@ function issueNumber() {
   return number;
 }
 
+// A typing error must not turn a limit off.
+function positive(option) {
+  const number = Number(values[option]);
+  if (!Number.isInteger(number) || number < 1) throw new Error(`--${option} needs a whole number of one or more`);
+  return number;
+}
+
 function writer() {
   const allow = values['allow-write'];
   return new GitHub({ token: process.env.GITHUB_TOKEN, allowWrite: values.live && allow.length > 0, writeAllowlist: allow });
 }
 
 function readBacklog(github) {
-  return readWork(github, { repo: values.repo, agent: values.agent, ciWorkflow: values['ci-workflow'], mergedBy: values['merged-by'], maxParallel: Number(values['max-parallel']) });
+  return readWork(github, { repo: values.repo, agent: values.agent, ciWorkflow: values['ci-workflow'], mergedBy: values['merged-by'], maxParallel: positive('max-parallel') });
 }
 
 function claimPackage() {
@@ -106,7 +113,7 @@ function claimPackage() {
   return claimWork({
     read: () => readBacklog(github),
     write: live ? (current, claim) => writeClaim({ repo, dir, current, claim }) : null,
-    issue: issueNumber(), agent: values.agent, session, action, reason, resetAt, maxParallel: Number(values['max-parallel']),
+    issue: issueNumber(), agent: values.agent, session, action, reason, resetAt, maxParallel: positive('max-parallel'),
   });
 }
 
@@ -144,7 +151,10 @@ try {
       ...work,
       capacity: await readCapacity(github, { repo, cycles: work.cycles }),
       humanActions: status?.humanActions,
-    }, { hours: Number(values.hours) }));
+      // What the snapshot derives from pull requests is already in the cycles.
+      blockers: status?.blockers.filter((b) => !b.derived),
+      results: status?.results.filter((r) => !r.derived),
+    }, { hours: positive('hours') }));
   } else if (command === 'claude') {
     print(
       await dispatchClaude({

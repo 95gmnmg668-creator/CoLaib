@@ -43,8 +43,16 @@ test('a claimed package is shown as last seen, not as running now', () => {
 });
 
 test('a human action keeps its why, where and next', () => {
-  const action = { what: 'Approve release', why: 'It costs money', where: 'https://example.com/settings', next: 'Claude publishes', source: { url: 'https://github.com/c' } };
+  const action = { what: 'Approve release', why: 'It costs money.', where: 'https://example.com/settings', next: 'Claude publishes', source: { url: 'https://github.com/c' } };
   assert.match(report({ humanActions: [action] }),
     /\[Approve release\]\(https:\/\/github\.com\/c\)\. Waarom: It costs money\. Waar: https:\/\/example\.com\/settings\. Daarna: Claude publishes/);
   assert.match(report({ humanActions: [{ what: 'Old style', why: '', where: 'here', next: '' }] }), /- Old style\. Waar: here\n/);
+});
+
+test('blockers and new results are separate from decisions', () => {
+  const source = { url: 'https://github.com/c' };
+  const text = report({ blockers: [{ what: 'Key expired', since: '2026-12-28T05:00:00Z', source }], results: [{ what: 'Report ready', source }] });
+  assert.match(text, /\*\*Blokkades\*\*\n- \[Key expired\]\(https:\/\/github\.com\/c\), sinds 28 december.*06:00/);
+  assert.match(text, /\*\*Nieuwe resultaten\*\*\n- \[Report ready\]/);
+  assert.doesNotMatch(text, /Jij beslist/);
 });
