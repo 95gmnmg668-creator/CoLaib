@@ -18,10 +18,12 @@ export async function claimWork({ read, write, issue, agent = 'claude', session,
 
   const current = claims.get(issue);
   const claim = nextClaim(current, { issue, agent, session, action, reason, resetAt });
-  const full = action === 'keep' && mustYield(packages, issue, { maxParallel });
-  if (full) {
-    if (write) await write(current, nextClaim(current, { issue, agent, session, action: 'pause', reason: full }));
-    return { held: false, reason: full };
+  // The owner may also have given the package to another agent. Pausing makes room for the next holder.
+  const release = action === 'keep'
+    && (before.agents.includes(agent) ? mustYield(packages, issue, { maxParallel }) : `this package is now for ${before.agents.join(' or ')}`);
+  if (release) {
+    if (write) await write(current, nextClaim(current, { issue, agent, session, action: 'pause', reason: release }));
+    return { held: false, reason: release };
   }
   if (!write) return { dryRun: true, claim };
   const written = await write(current, claim);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { claimWork } from '../src/claim-work.js';
 
-const pack = (issue, phase, extra) => ({ issue, phase, areas: [`f${issue}`], ...(phase === 'ready' ? {} : { attempt: 1 }), ...extra });
+const pack = (issue, phase, extra) => ({ issue, phase, agents: ['claude'], areas: [`f${issue}`], ...(phase === 'ready' ? {} : { attempt: 1 }), ...extra });
 const mine = { issue: 4, agent: 'claude', session: 'one', attempt: 1, state: 'active', sha: 'old' };
 
 // Each read returns the next backlog; the last one repeats.
@@ -54,4 +54,9 @@ test('when approved areas start to overlap, only the last of the two steps back'
   assert.match(last.result.reason, /same files as #1/);
   const first = await run([backlog([busy(4, 1), busy(1, 2)], { claims: [[4, mine]] })], { action: 'keep' });
   assert.equal(first.result.held, true);
+});
+
+test('a package that the owner gave to another agent is released', async () => {
+  const { result, writes } = await run([backlog([pack(4, 'busy', { agents: ['codex'] })], { claims: [[4, mine]] })], { action: 'keep' });
+  assert.deepEqual([result, writes], [{ held: false, reason: 'this package is now for codex' }, [['old', 'paused']]]);
 });
