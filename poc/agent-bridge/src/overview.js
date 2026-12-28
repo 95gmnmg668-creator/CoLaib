@@ -3,7 +3,7 @@
 // The cycle already tells the state of each review, so the separate derived review records are left
 // out here; the same fact must not appear twice. A blocker such as a usage limit stays a blocker.
 
-import { readCycles } from './cycle.js';
+import { mainFailures, readCycles } from './cycle.js';
 import { snapshot } from './snapshot.js';
 
 const REPLACED = /^(codex-review|review-ok):/;
@@ -14,7 +14,7 @@ export const STOPS = {
   same_fault: ['Dezelfde fout kwam terug na twee automatische herstelpogingen.', 'Bekijk de fout en kies: nog een poging, een andere aanpak of stoppen.'],
   too_many_rounds: ['Codex of de CI vond na vijf herstelrondes nog iets.', 'Kies of er nog een ronde komt of dat de opdracht kleiner moet.'],
   ci_stopped: ['De CI is gestopt voordat er een uitslag was.', 'Start de CI opnieuw, of sluit de opdracht als het stoppen bewust was.'],
-  main_red: ['De wijziging is samengevoegd, maar daarna is de controle van main mislukt.', 'Kies of Claude dit herstelt of de wijziging terugdraait.'],
+  main_red: ['Na het samenvoegen is de controle van main mislukt.', 'Kies of Claude dit herstelt of de wijziging terugdraait.'],
   review_failed: ['De review door Codex is mislukt.', 'Bekijk de melding van Codex en vraag daarna een nieuwe review aan.'],
   review_unfinished: ['Codex begon aan de review, maar was na een uur nog niet klaar.', 'Vraag een nieuwe review aan of wacht nog even.'],
   review_not_started: ['Codex is niet begonnen, tien minuten na het verzoek.', 'Controleer of Codex voor dit project aanstaat.'],
@@ -41,13 +41,26 @@ export function ownerAction(cycle) {
   };
 }
 
+function mainAction({ workflow, runId, url }) {
+  const [why, next] = STOPS.main_red;
+  return {
+    kind: 'human_action', id: `main-red:${runId}`, state: 'open',
+    what: `Beslis over de mislukte controle van main: ${workflow}`, why, where: url, next, derived: true, source: { url },
+  };
+}
+
 export async function overview(github, options) {
   const { repo, ciWorkflow, mergedBy, mergedWithinDays = 1 } = options;
   const base = await snapshot(github, options);
-  const { cycles, ciWorkflowFound } = await readCycles(github, { repo, ciWorkflow, mergedBy, mergedWithinDays });
+  const { cycles: read, ciWorkflowFound } = await readCycles(github, { repo, ciWorkflow, mergedBy, mergedWithinDays });
+  // A red main is one action, whatever merge it came from, and ends when main is green again.
+  const failures = await mainFailures(github, { repo, ciWorkflow });
+  const cycles = read.map((cycle) => (cycle.stop === 'main_red' && !failures.length
+    ? { ...cycle, phase: 'done', waitingOn: null, stop: undefined, reason: 'main is green again' } : cycle));
+  const actions = cycles.filter((cycle) => cycle.stop !== 'main_red').map(ownerAction).filter(Boolean);
   return {
     ...base,
-    humanActions: [...base.humanActions, ...cycles.map(ownerAction).filter(Boolean)],
+    humanActions: [...base.humanActions, ...actions, ...failures.map(mainAction)],
     results: base.results.filter(keep),
     executions: base.executions.filter(keep),
     cycles,

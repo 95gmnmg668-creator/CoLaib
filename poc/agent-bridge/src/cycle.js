@@ -193,6 +193,30 @@ async function closedSince(github, base, cutoff) {
   }
 }
 
+// Which checks of the default branch are red now, however long ago that started? A pull request leaves the
+// overview some time after its merge, but a red main has to stay visible until a newer run is green.
+export async function mainFailures(github, { repo, ciWorkflow = ALL_CHECKS }) {
+  const base = `/repos/${repo}`;
+  const { data: { default_branch: branch } } = await github.get(base);
+  const { data: workflows } = await github.getAll(`${base}/actions/workflows?per_page=100`, 20, (data) => data.workflows);
+  const failures = [];
+  for (const workflow of workflows) {
+    // A workflow that was removed or switched off can never become green again.
+    if (workflow.state !== 'active') continue;
+    if (ciWorkflow !== ALL_CHECKS && workflow.path !== `.github/workflows/${ciWorkflow}`) continue;
+    const finished = [];
+    for (const event of ['push', 'workflow_dispatch']) {
+      const query = `branch=${encodeURIComponent(branch)}&event=${event}&status=completed&per_page=100`;
+      const { data } = await github.get(`${base}/actions/workflows/${workflow.id}/runs?${query}`);
+      // A cancelled or skipped run has no outcome, so the one before it still counts.
+      finished.push(...data.workflow_runs.filter((run) => GREEN.has(run.conclusion) || RED.has(run.conclusion)));
+    }
+    const newest = latest(finished);
+    if (RED.has(newest?.conclusion)) failures.push({ workflow: workflow.name, runId: newest.id, url: newest.html_url, since: newest.updated_at });
+  }
+  return failures;
+}
+
 // Reads every open pull request plus the recently merged ones.
 //
 // `ciWorkflow` names the workflow that decides, for a project that runs its full CI after the review.

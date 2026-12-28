@@ -33,6 +33,55 @@ test('a missing CI run is not presented as green', () => {
   assert.match(ownerAction(cycle({ phase: 'ready', waitingOn: 'owner', reason: 'no CI ran for this change' })).why, /geen CI gedraaid/);
 });
 
+// A repository without open pull requests; `main` holds the runs of its one workflow.
+function mainOnly({ main, dispatched = [], state = 'active', closed = [], extra = {} }) {
+  const base = '/repos/example/demo';
+  const runs = (event) => `GET ${base}/actions/workflows/5/runs?branch=main&event=${event}&status=completed&per_page=100`;
+  return new GitHub({ fetchImpl: fakeFetch({
+    [`GET ${base}`]: { default_branch: 'main' },
+    [`GET ${base}/pulls?state=open&per_page=10`]: [], [`GET ${base}/pulls?state=open&per_page=100`]: [],
+    [`GET ${base}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=1`]: closed,
+    [`GET ${base}/actions/workflows?per_page=100`]: { workflows: [{ id: 5, name: 'Checks', path: '.github/workflows/checks.yml', state }] },
+    [runs('push')]: { workflow_runs: main }, [runs('workflow_dispatch')]: { workflow_runs: dispatched }, ...extra,
+  }) });
+}
+const mainRun = (id, conclusion, day) => ({
+  id, conclusion, status: 'completed', event: 'push', workflow_id: 5, head_sha: 'c'.repeat(40),
+  created_at: `2026-12-${day}T10:00:00Z`, updated_at: `2026-12-${day}T10:05:00Z`, html_url: `https://github.com/example/demo/actions/runs/${id}`,
+});
+
+test('a red main stays an owner action until a newer run is green, however old it is', async () => {
+  const actions = async (options) => (await overview(mainOnly(options), { repo: 'example/demo', ...options.ask })).humanActions;
+  const red = mainRun(1, 'failure', '01');
+  const [action, ...rest] = await actions({ main: [red] });
+  assert.deepEqual([action.id, action.where, rest.length], ['main-red:1', red.html_url, 0]);
+  assert.deepEqual(validateRecord(action), []);
+  assert.equal((await actions({ main: [mainRun(2, 'cancelled', '02'), red] })).length, 1);
+  assert.equal((await actions({ main: [mainRun(2, 'success', '02'), red] })).length, 0);
+  assert.equal((await actions({ main: [red], dispatched: [mainRun(2, 'success', '02')] })).length, 0);
+  assert.equal((await actions({ main: [red], state: 'disabled_manually' })).length, 0);
+  assert.equal((await actions({ main: [red], ask: { ciWorkflow: 'other.yml' } })).length, 0);
+});
+
+test('a merge that made main red gives one action, and is done once main is green again', async () => {
+  const base = '/repos/example/demo';
+  const day = new Date().toISOString();
+  const pr = {
+    ...pull(7, SHA_NEW), state: 'closed', merged_at: day, updated_at: day, merge_commit_sha: 'c'.repeat(40), head: { sha: SHA_NEW, ref: 'seven' },
+  };
+  const red = mainRun(1, 'failure', '01');
+  const read = (main) => overview(mainOnly({ main, closed: [pr], extra: {
+    [`GET ${base}/issues/7/comments?per_page=100`]: [], [`GET ${base}/pulls/7/reviews?per_page=100`]: [],
+    [`GET ${base}/pulls/7/comments?per_page=100`]: [],
+    [`GET ${base}/actions/runs?event=pull_request&branch=seven&per_page=100`]: { workflow_runs: [] },
+    [`GET ${base}/actions/runs?head_sha=${pr.merge_commit_sha}&per_page=100`]: { workflow_runs: [red] },
+  } }), { repo: 'example/demo' });
+  const failing = await read([red]);
+  assert.deepEqual([failing.cycles[0].phase, failing.humanActions.map(({ id }) => id)], ['stuck', ['main-red:1']]);
+  const recovered = await read([red, mainRun(2, 'success', '02')]);
+  assert.deepEqual([recovered.cycles[0].phase, recovered.cycles[0].waitingOn, recovered.humanActions], ['done', null, []]);
+});
+
 test('a reviewed pull request appears once: as an assignment, not also as a review record', async () => {
   const base = '/repos/example/demo';
   const comments = [comment(1, codexState(SHA_NEW), '2026-12-28T17:00:00Z', 'chatgpt-codex-connector[bot]')];
@@ -45,6 +94,7 @@ test('a reviewed pull request appears once: as an assignment, not also as a revi
     [`GET ${base}/pulls/7/reviews?per_page=100`]: [],
     [`GET ${base}/pulls/7/comments?per_page=100`]: [],
     [`GET ${base}/actions/runs?event=pull_request&branch=seven&per_page=100`]: { workflow_runs: [] },
+    [`GET ${base}`]: { default_branch: 'main' }, [`GET ${base}/actions/workflows?per_page=100`]: { workflows: [] },
   }) });
   const result = await overview(github, { repo: 'example/demo' });
   assert.deepEqual([result.results, result.executions], [[], []]);
