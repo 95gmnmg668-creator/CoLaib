@@ -196,13 +196,18 @@ export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mer
     .sort((a, b) => b.number - a.number)[0];
   const cycleOf = (number) => cycles.find((c) => c.pr === prOf(number)?.number);
   // Finished means merged with a green main. Path filters can mean that no CI ever runs on main, so
-  // after half an hour without a run a merge counts too. Beyond the window of readCycles only the issue tells.
-  const settled = (number) => now.getTime() - Date.parse(prOf(number).merged_at) > MAIN_CI_START_MS;
-  const doneIssues = new Set(issues.filter((issue) => {
-    if (!packages.has(issue.number)) return issue.state === 'closed' && issue.state_reason === 'completed';
+  // after half an hour without a run a merge counts too. The issue itself may stay open: a merge by a
+  // workflow does not close it. Beyond the window of readCycles the merged pull request is the evidence,
+  // so finished work is never offered again.
+  const isDone = (issue) => {
+    const closed = issue.state === 'closed' && issue.state_reason === 'completed';
+    if (!packages.has(issue.number)) return closed;
+    const pr = prOf(issue.number);
     const cycle = cycleOf(issue.number);
-    return cycle ? cycle.phase === 'done' || (cycle.phase === 'merged' && settled(issue.number)) : issue.state === 'closed' && issue.state_reason === 'completed';
-  }).map((issue) => issue.number));
+    if (!cycle) return closed || Boolean(pr?.merged_at);
+    return cycle.phase === 'done' || (cycle.phase === 'merged' && now.getTime() - Date.parse(pr.merged_at) > MAIN_CI_START_MS);
+  };
+  const doneIssues = new Set(issues.filter(isDone).map((issue) => issue.number));
 
   const states = [];
   for (const { issue, work } of works) {
