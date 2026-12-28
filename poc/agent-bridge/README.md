@@ -30,6 +30,19 @@ read-only and states observations with links, not causes. Add `--json` for the r
 GITHUB_TOKEN=... node src/cli.js analyse --repo owner/name --days 14
 ```
 
+`cycle` tells per pull request who has to do what next: review, repair, full CI, merge or the owner.
+It is read-only and derives everything from GitHub, so every session reaches the same answer. The
+dispatch id of a step depends only on the pull request and its head, which prevents a second request.
+The cycle stops and asks the owner when the same fault comes back after two automatic repairs, or after
+five repair rounds in total.
+
+```sh
+GITHUB_TOKEN=... node src/cli.js cycle --repo owner/name
+```
+
+By default every pull request workflow counts as CI and the owner merges. For a project that runs one
+full CI after the review and has a merge gate, add `--ci-workflow volledige-ci.yml --merged-by gate`.
+
 Lessons drawn from it belong in [docs/LEARNING.md](../../docs/LEARNING.md).
 
 Behind a proxy, Node needs `NODE_USE_ENV_PROXY=1`.

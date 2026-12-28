@@ -139,6 +139,32 @@ Rules implemented in the PoC:
 | Stale, duplicates, retries, unauthorized, offline visible | Met (simulated) | AT5 |
 | Minimal end-to-end with both agent environments | **Not yet live.** Blockers and the plan are below | demo, live read-only check |
 
+## Live activation, measured on 28 December 2026
+
+Sandbox pull request 95gmnmg668-creator/colaib-sandbox#3, no person in between, no API key:
+
+| Step | Measured |
+| --- | --- |
+| Claude requests a review → Codex reports "running" | 17 s |
+| Claude requests a review → Codex reports the planted fault (P1) | 59 s |
+| Codex reports → the event is queued for the running Claude session | about 2 s |
+| Repair pushed and re-review requested → Codex clears the new head | 74 s |
+| Label added after the clean review → full CI green | under 30 s |
+
+- **Codex → Claude works through a PR subscription.** A Claude session that subscribed to the pull request
+  receives comments, edited comments, reviews and finished checks of the bot as a new turn. This corrects the
+  assumption that Claude can only read GitHub at checkpoints. It covers pull requests a session knows about;
+  a GitHub trigger on a scheduled task remains the route for a fresh session (label events, owner sets it up).
+- **Take the head for a request from the pushed commit, not from the API.** Right after a push the API once still
+  returned the previous head. Codex reviewed the current head anyway.
+- **Claude → Codex works for reviews only.** A request posted by Claude under the owner's account is accepted.
+  A request by `github-actions[bot]` was not (11 December). Coding tasks are refused on issues and on pull
+  requests: "Starting coding tasks from PR comments is currently unavailable." So Codex cannot be woken
+  through GitHub to build, to merge or to acknowledge commands.
+- **Costs:** reviews use the ChatGPT plan, Claude sessions the Claude plan. When the plan limit was reached
+  on 22 December, Codex refused the review; what the credit settings of both accounts allow was not checked.
+- The `colaib-codex-smoke` workflow uses an OpenAI API key and is not part of this route.
+
 ## Architecture decisions
 
 Owner decisions of 11 December 2026: AD-1 … AD-8 approved ([#1](https://github.com/95gmnmg668-creator/CoLaib/issues/1#issuecomment-7635274031)), AD-9 approved via GitHub Apps at no cost ([#1](https://github.com/95gmnmg668-creator/CoLaib/issues/1#issuecomment-7635336292)), AD-10 deferred ([#1](https://github.com/95gmnmg668-creator/CoLaib/issues/1#issuecomment-7635346321)).
