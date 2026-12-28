@@ -193,28 +193,38 @@ async function closedSince(github, base, cutoff) {
   }
 }
 
+const RUN_PAGES = 10; // GitHub returns at most 1000 runs for a filtered list
+
 // Which checks of the default branch are red now, however long ago that started? A pull request leaves the
 // overview some time after its merge, but a red main has to stay visible until a newer run is green.
+// `unknown` names the workflows without any outcome in the runs GitHub returns: that is not the same as green.
 export async function mainFailures(github, { repo, ciWorkflow = ALL_CHECKS }) {
   const base = `/repos/${repo}`;
   const { data: { default_branch: branch } } = await github.get(base);
   const { data: workflows } = await github.getAll(`${base}/actions/workflows?per_page=100`, 20, (data) => data.workflows);
   const failures = [];
+  const unknown = [];
   for (const workflow of workflows) {
     // A workflow that was removed or switched off can never become green again.
     if (workflow.state !== 'active') continue;
     if (ciWorkflow !== ALL_CHECKS && workflow.path !== `.github/workflows/${ciWorkflow}`) continue;
-    const finished = [];
-    for (const event of ['push', 'workflow_dispatch']) {
-      const query = `branch=${encodeURIComponent(branch)}&event=${event}&status=completed&per_page=100`;
-      const { data } = await github.get(`${base}/actions/workflows/${workflow.id}/runs?${query}`);
-      // A cancelled or skipped run has no outcome, so the one before it still counts.
-      finished.push(...data.workflow_runs.filter((run) => GREEN.has(run.conclusion) || RED.has(run.conclusion)));
-    }
-    const newest = latest(finished);
-    if (RED.has(newest?.conclusion)) failures.push({ workflow: workflow.name, runId: newest.id, url: newest.html_url, since: newest.updated_at });
+    const { run, complete } = await lastOutcome(github, `${base}/actions/workflows/${workflow.id}/runs?branch=${encodeURIComponent(branch)}`);
+    if (!complete) unknown.push(workflow.name);
+    if (RED.has(run?.conclusion)) failures.push({ workflow: workflow.name, runId: run.id, url: run.html_url, since: run.updated_at });
   }
-  return failures;
+  return { failures, unknown };
+}
+
+// The newest run that says something about the branch. A cancelled or skipped run has no outcome. Any run of the
+// same workflow can show that it works again, but only a push or a dispatched check can report the branch as red.
+async function lastOutcome(github, path) {
+  for (let page = 1; page <= RUN_PAGES; page += 1) {
+    const { data: { workflow_runs: runs } } = await github.get(`${path}&status=completed&per_page=100&page=${page}`);
+    const run = runs.find(({ event, conclusion }) => !event.startsWith('pull_request') // a fork can use the same branch name
+      && (GREEN.has(conclusion) || (RED.has(conclusion) && ['push', 'workflow_dispatch'].includes(event))));
+    if (run || runs.length < 100) return { run, complete: true };
+  }
+  return { complete: false };
 }
 
 // Reads every open pull request plus the recently merged ones.

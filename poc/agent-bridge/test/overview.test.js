@@ -34,19 +34,22 @@ test('a missing CI run is not presented as green', () => {
 });
 
 // A repository without open pull requests; `main` holds the runs of its one workflow.
-function mainOnly({ main, dispatched = [], state = 'active', closed = [], extra = {} }) {
+function mainOnly({ main, state = 'active', closed = [], extra = {} }) {
   const base = '/repos/example/demo';
-  const runs = (event) => `GET ${base}/actions/workflows/5/runs?branch=main&event=${event}&status=completed&per_page=100`;
+  const pages = Array.from({ length: Math.max(1, Math.ceil(main.length / 100)) }, (_, index) => [
+    `GET ${base}/actions/workflows/5/runs?branch=main&status=completed&per_page=100&page=${index + 1}`,
+    { workflow_runs: main.slice(index * 100, (index + 1) * 100) },
+  ]);
   return new GitHub({ fetchImpl: fakeFetch({
     [`GET ${base}`]: { default_branch: 'main' },
     [`GET ${base}/pulls?state=open&per_page=10`]: [], [`GET ${base}/pulls?state=open&per_page=100`]: [],
     [`GET ${base}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=1`]: closed,
     [`GET ${base}/actions/workflows?per_page=100`]: { workflows: [{ id: 5, name: 'Checks', path: '.github/workflows/checks.yml', state }] },
-    [runs('push')]: { workflow_runs: main }, [runs('workflow_dispatch')]: { workflow_runs: dispatched }, ...extra,
+    ...Object.fromEntries(pages), ...extra,
   }) });
 }
-const mainRun = (id, conclusion, day) => ({
-  id, conclusion, status: 'completed', event: 'push', workflow_id: 5, head_sha: 'c'.repeat(40),
+const mainRun = (id, conclusion, day, event = 'push') => ({
+  id, conclusion, status: 'completed', event, workflow_id: 5, head_sha: 'c'.repeat(40),
   created_at: `2026-12-${day}T10:00:00Z`, updated_at: `2026-12-${day}T10:05:00Z`, html_url: `https://github.com/example/demo/actions/runs/${id}`,
 });
 
@@ -58,7 +61,13 @@ test('a red main stays an owner action until a newer run is green, however old i
   assert.deepEqual(validateRecord(action), []);
   assert.equal((await actions({ main: [mainRun(2, 'cancelled', '02'), red] })).length, 1);
   assert.equal((await actions({ main: [mainRun(2, 'success', '02'), red] })).length, 0);
-  assert.equal((await actions({ main: [red], dispatched: [mainRun(2, 'success', '02')] })).length, 0);
+  for (const event of ['workflow_dispatch', 'schedule']) {
+    assert.equal((await actions({ main: [mainRun(2, 'success', '02', event), red] })).length, 0, event);
+  }
+  // A fork's branch can also be called main, and a failed scheduled run says nothing about a merge.
+  assert.equal((await actions({ main: [mainRun(2, 'success', '02', 'pull_request'), red] })).length, 1);
+  assert.equal((await actions({ main: [mainRun(2, 'failure', '02', 'schedule'), mainRun(1, 'success', '01')] })).length, 0);
+  assert.equal((await actions({ main: [...Array.from({ length: 130 }, () => mainRun(2, 'cancelled', '02')), red] })).length, 1);
   assert.equal((await actions({ main: [red], state: 'disabled_manually' })).length, 0);
   assert.equal((await actions({ main: [red], ask: { ciWorkflow: 'other.yml' } })).length, 0);
 });
@@ -78,8 +87,11 @@ test('a merge that made main red gives one action, and is done once main is gree
   } }), { repo: 'example/demo' });
   const failing = await read([red]);
   assert.deepEqual([failing.cycles[0].phase, failing.humanActions.map(({ id }) => id)], ['stuck', ['main-red:1']]);
-  const recovered = await read([red, mainRun(2, 'success', '02')]);
+  const recovered = await read([mainRun(2, 'success', '02'), red]);
   assert.deepEqual([recovered.cycles[0].phase, recovered.cycles[0].waitingOn, recovered.humanActions], ['done', null, []]);
+  // No outcome in everything GitHub returns is not a recovery: the action of the merge itself stays.
+  const unknown = await read(Array.from({ length: 1000 }, () => mainRun(2, 'cancelled', '02')));
+  assert.deepEqual([unknown.cycles[0].phase, unknown.humanActions.length, unknown.mainUnknown], ['stuck', 1, ['Checks']]);
 });
 
 test('a reviewed pull request appears once: as an assignment, not also as a review record', async () => {
