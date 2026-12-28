@@ -13,6 +13,8 @@ const options = {
   ledger: { type: 'string', default: '.colaib-ledger/offline' },
   scenario: { type: 'string', default: 'success' },
   format: { type: 'string', default: 'json' },
+  // For automated checks: fail unless this run itself sent every request and got the right result.
+  'require-success': { type: 'boolean', default: false },
 };
 
 async function rehearse(agent, requestId, scenario, ledger) {
@@ -70,6 +72,11 @@ async function rehearse(agent, requestId, scenario, ledger) {
   };
 }
 
+function isCorrect(run, requestId) {
+  return isDeepStrictEqual(run.result?.counts, expectedCounts) && run.result.agent === run.agent
+    && run.result.requestId === requestId && run.result.fixtureSha256 === fixtureSha256;
+}
+
 function renderReport({ requestId, fixtureSha256, runs }) {
   const expected = Object.entries(expectedCounts).map(([owner, count]) => `${owner} ${count}`).join(', ');
   const lines = [
@@ -89,12 +96,7 @@ function renderReport({ requestId, fixtureSha256, runs }) {
     const sent = run.sent === 'confirmed' ? 'Bevestigd' : 'Onbekend';
     const receipt = run.receipt ? 'Bevestigd' : 'Onbekend';
     let result = 'Onbekend';
-    if (run.result) {
-      const countsMatch = isDeepStrictEqual(run.result.counts, expectedCounts);
-      const requestMatches = run.result.agent === run.agent &&
-        run.result.requestId === requestId && run.result.fixtureSha256 === fixtureSha256;
-      result = countsMatch && requestMatches ? 'Gecontroleerd en correct' : 'Wijkt af';
-    }
+    if (run.result) result = isCorrect(run, requestId) ? 'Gecontroleerd en correct' : 'Wijkt af';
     lines.push(`| ${agent} | ${sent} | ${receipt} | ${result} | ${run.simulatedSends} |`);
   }
   if (runs.some(run => run.duplicate)) {
@@ -122,6 +124,11 @@ try {
   }
   const report = { mode: 'offline', requestId, fixtureSha256, runs };
   console.log(values.format === 'markdown' ? renderReport(report) : JSON.stringify(report, null, 2));
+  if (values['require-success']
+    && !runs.every((run) => run.simulatedSends === 1 && run.sent === 'confirmed' && run.receipt && isCorrect(run, requestId))) {
+    console.error('The rehearsal did not send every request in this run, or a result is missing or wrong.');
+    process.exitCode = 1;
+  }
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

@@ -1,16 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { outcome, render, startSite } from './check.mjs';
-import { ALLOWED } from '../../.claude/hooks/test-agent-bash.mjs';
 
-const hook = fileURLToPath(new URL('../../.claude/hooks/test-agent-bash.mjs', import.meta.url));
-const ask = (input) => spawnSync(process.execPath, [hook], { input, encoding: 'utf8' }).status;
+const root = fileURLToPath(new URL('../..', import.meta.url));
+// The command exactly as the agent definition starts it.
+const guard = readFileSync(join(root, '.claude/agents/test-agent.md'), 'utf8').match(/^ +command: (.+)$/m)[1];
+const start = (input, project = root) => spawnSync('sh', ['-c', guard], {
+  input, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: project },
+});
+const ask = (input, project) => start(input, project).status;
 const bash = (command) => JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
 
 test('the test agent can only run its fixed commands', () => {
+  const ALLOWED = start('').stderr.trim().split('\n').slice(1);
+  assert.equal(ALLOWED.length, 7);
   for (const command of ALLOWED) assert.equal(ask(bash(command)), 0, command);
   for (const command of [
     'git push', 'rm -rf .', 'node -e "1"', 'node tests/agent/check.mjs; git push', 'node tests/agent/check.mjs > prototype/app.js',
@@ -18,6 +27,19 @@ test('the test agent can only run its fixed commands', () => {
   ]) assert.equal(ask(bash(command)), 2, command);
   for (const input of ['', 'not json', 'null', '{}', JSON.stringify({ tool_name: 'Write', tool_input: { command: ALLOWED[0] } })]) {
     assert.equal(ask(input), 2, input);
+  }
+});
+
+test('the guard also blocks through a linked folder, and when it is missing', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'colaib-guard-'));
+  try {
+    const linked = join(folder, 'linked');
+    symlinkSync(root, linked, 'dir');
+    assert.equal(ask(bash('git push'), linked), 2);
+    assert.equal(ask(bash('git status --short'), linked), 0);
+    assert.equal(ask(bash('git status --short'), join(folder, 'missing')), 2);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
 });
 

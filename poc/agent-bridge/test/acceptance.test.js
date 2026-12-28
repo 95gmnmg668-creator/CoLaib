@@ -271,15 +271,16 @@ async function changedMeanwhile(change, options = {}) {
   const issued = ['first', 'second'].map((id, i) => ({ kind: 'command', id, agent: AGENT, type: 'start', state: 'issued', issuedAt: at(i).toISOString(), package: id, ...(id === 'second' ? options : {}) }));
   issued.forEach((record, i) => channel.post(COLAIB, renderRecord(record), at(i)));
   const started = [];
+  const packages = [];
   const result = await checkpoint({
     records: channel.records(), agent: AGENT, trusted: [COLAIB], ackAuthors: [AGENT_LOGIN], now: at(2), clock: () => at(5),
     refresh: async () => channel.records(),
     post: async (body) => channel.post(AGENT_LOGIN, body, at(3)),
     safeStop: async () => 'WIP saved',
-    handlers: { start: async (command) => { started.push(command.id); change(channel, issued, at); } },
+    handlers: { start: async (command) => { started.push(command.id); packages.push(command.package); change(channel, issued, at); } },
   });
   const states = (id) => channel.records().filter((r) => r.kind === 'ack' && r.id === id).map((r) => r.state);
-  return { started, result, states };
+  return { started, packages, result, states };
 }
 
 test('a command withdrawn while an earlier one runs is not started', async () => {
@@ -299,6 +300,17 @@ test('a command that expires while an earlier one runs is not started', async ()
   const { started, states } = await changedMeanwhile(() => {}, { expiresAt: '2026-12-01T10:04:00Z' });
   assert.deepEqual(started, ['first']);
   assert.deepEqual(states('second'), ['received', 'rejected']);
+});
+
+test('a command changed while an earlier one runs is started in its latest version', async () => {
+  const { packages, states } = await changedMeanwhile((channel, issued, at) => channel.post(COLAIB, renderRecord({ ...issued[1], package: 'changed' }), at(4)));
+  assert.deepEqual(packages, ['first', 'changed']);
+  assert.deepEqual(states('second'), ['received', 'done']);
+});
+
+test('a change by someone else while an earlier command runs is ignored', async () => {
+  const { packages } = await changedMeanwhile((channel, issued, at) => channel.post('someone-else', renderRecord({ ...issued[1], package: 'forged' }), at(4)));
+  assert.deepEqual(packages, ['first', 'second']);
 });
 
 test('unchanged commands still run one after another', async () => {
