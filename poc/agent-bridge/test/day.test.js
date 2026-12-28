@@ -57,3 +57,12 @@ test('blockers and new results are separate from decisions', () => {
   assert.match(text, /\*\*Nieuwe resultaten\*\*\n- \[Report ready\]/);
   assert.doesNotMatch(text, /Jij beslist/);
 });
+
+test('a stopped cycle is explained in Dutch, with what the owner can do', () => {
+  const cycle = { pr: 8, title: 'Stopped', url: 'https://github.com/x', phase: 'stuck', waitingOn: 'owner', repairs: 0, stop: 'ci_stopped', reason: 'the CI did not finish: cancelled' };
+  const owned = report({ packages: [item('P', { phase: 'stuck', waitingOn: 'owner', reason: cycle.reason, cycle })], cycles: [cycle] });
+  for (const text of [report({ cycles: [cycle] }), owned]) {
+    assert.match(text, /\*\*Jij beslist\*\*\n- \[.*De CI is gestopt voordat er een uitslag was\. Start de CI opnieuw/);
+    assert.doesNotMatch(text, /did not finish/);
+  }
+});

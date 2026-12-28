@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read # CI state of running assignments
       contents: read
       issues: read
       pull-requests: read
@@ -41,13 +42,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir published-status
-          node poc/agent-bridge/src/cli.js snapshot --repo 95gmnmg668-creator/CoLaib --status-issue 1 |
+          node poc/agent-bridge/src/cli.js overview --repo 95gmnmg668-creator/CoLaib --status-issue 1 |
             jq -e '{
               repo, observedAt, live, openPulls,
               humanActions: [.humanActions[] | {id, what, why, where, next, response, source: {url: .source.url}}],
               results: [.results[] | {what, source: {url: .source.url}}],
               blockers: [.blockers[] | {what, since, source: {url: .source.url}}],
-              executions: [.executions[] | {agent, state, source: {url: .source.url}}]
+              executions: [.executions[] | {agent, state, source: {url: .source.url}}],
+              cycles: [.cycles[] | {pr, title, url, phase, waitingOn, repairs, reason, since}]
             }' > published-status/snapshot.json
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:

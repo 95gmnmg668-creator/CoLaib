@@ -3,6 +3,7 @@
 //
 //   node src/cli.js snapshot --repo owner/name [--status-issue N] [--owner-name Name]
 //   node src/cli.js analyse --repo owner/name [--days 14] [--json]
+//   node src/cli.js overview --repo owner/name [options of snapshot and cycle]   (snapshot plus running assignments)
 //   node src/cli.js cycle --repo owner/name [--ci-workflow file.yml] [--merged-by gate]   (per pull request: who has to do what next)
 //   node src/cli.js work --repo owner/name   (the approved backlog, what may start or resume now, and Codex retries)
 //   node src/cli.js work-approve --repo owner/name --issue N --source <where the owner approved> [--live --allow-write owner/name]
@@ -23,6 +24,7 @@
 import { parseArgs } from 'node:util';
 import { GitHub } from './github.js';
 import { Ledger } from './ledger.js';
+import { overview } from './overview.js';
 import { snapshot } from './snapshot.js';
 import { ALL_CHECKS, readCycles } from './cycle.js';
 import { readWork, renderApproval } from './work.js';
@@ -120,9 +122,13 @@ function claimPackage() {
 try {
   // Validate options before any network call.
   const ackAuthors = parseAckAuthors(values['ack-author']);
-  if (command === 'snapshot') {
+  if (command === 'snapshot' || command === 'overview') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
-    print(await snapshot(github, { repo: values.repo, statusIssue: values['status-issue'], ownerNames: values['owner-name'], ackAuthors }));
+    const read = command === 'overview' ? overview : snapshot;
+    print(await read(github, {
+      repo: values.repo, statusIssue: values['status-issue'], ownerNames: values['owner-name'], ackAuthors,
+      ciWorkflow: values['ci-workflow'], mergedBy: values['merged-by'],
+    }));
   } else if (command === 'analyse') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
     const report = await analyse(github, { repo: values.repo, days: Number(values.days) });
@@ -220,7 +226,7 @@ try {
     ledger.recordResult(values.id, result);
     print(values.snapshot ? snapshotFromCodexRun(values.repo, result) : result);
   } else {
-    process.stderr.write('usage: cli.js snapshot|analyse|cycle|work|work-approve|work-claim|day|claude|codex|codex-run|codex-result|command|status [options] (see header of src/cli.js)\n');
+    process.stderr.write('usage: cli.js snapshot|overview|analyse|cycle|work|work-approve|work-claim|day|claude|codex|codex-run|codex-result|command|status [options] (see header of src/cli.js)\n');
     process.exitCode = 2;
   }
 } catch (error) {

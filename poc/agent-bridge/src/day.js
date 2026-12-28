@@ -1,6 +1,8 @@
 // The owner's daily overview, in Dutch, from facts that were read from GitHub. It never fills gaps:
 // what cannot be known from GitHub is named as unknown.
 
+import { STOPS } from './overview.js';
+
 const AGENT = { claude: 'Claude', codex: 'Codex' };
 const SOLVED = new Set(['ci_needed', 'ci', 'ready', 'merged', 'main_ci', 'done']);
 const PHASE = {
@@ -14,23 +16,20 @@ const REASON = [
   [/^a decision is open on the issue$/, 'er staat een vraag voor je open'],
   [/^ready to merge$/, 'klaar, wacht op jouw akkoord om samen te voegen'],
   [/^no CI ran for this change$/, 'klaar om samen te voegen; er liep geen CI voor deze wijziging'],
-  [/^the same fault came back after (\d+) automatic repairs.*$/, 'dezelfde fout kwam na $1 herstelpogingen terug'],
-  [/^not right after (\d+) repair rounds.*$/, 'na $1 herstelrondes nog niet goed'],
   [/^stopped (\d+) times without finishing$/, '$1 keer gestopt zonder af te ronden'],
   [/^needs (.*)$/, 'wacht op $1'],
   [/^Codex reached its usage limit$/, 'Codex zit aan zijn limiet'],
   [/^no activity.*$/, 'stilgevallen, wordt bij de volgende ronde hervat'],
   [/^paused: .*$/, 'gepauzeerd, wordt bij de volgende ronde hervat'],
-  [/^the review failed$/, 'de review is mislukt'],
-  [/^Codex did not start after the request$/, 'Codex is niet begonnen na het verzoek'],
-  [/^the review started but did not finish$/, 'de review is begonnen maar niet afgerond'],
-  [/^main is not green after the merge.*$/, 'main is niet groen na het samenvoegen'],
 ];
 
 export function dutchReason(reason = '') {
   const found = REASON.find(([pattern]) => pattern.test(reason));
   return found ? reason.replace(found[0], found[1]) : reason;
 }
+
+// A cycle that stopped has its own explanation, the same one as on the dashboard.
+const explain = ({ stop, reason }) => STOPS[stop]?.join(' ') ?? dutchReason(reason);
 
 // Titles come from issues; keep them from breaking out of the link or the line.
 const link = (item) => `[${String(item.title).replace(/[\r\n]+/g, ' ').replace(/[[\]<>`]/g, '')}](${item.url})`;
@@ -58,8 +57,8 @@ export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanAct
   const sent = [...recent, ...openCycles].filter((c) => c.repairs > 0);
   const waiting = packages.filter((p) => ['waiting', 'paused', 'stalled', 'invalid'].includes(p.phase));
   const owner = [
-    ...packages.filter((p) => p.waitingOn === 'owner').map((p) => `${link(p)}: ${dutchReason(p.reason)}`),
-    ...loose.filter((c) => c.waitingOn === 'owner').map((c) => `${link(c)}: ${dutchReason(c.reason ?? 'ready to merge')}`),
+    ...packages.filter((p) => p.waitingOn === 'owner').map((p) => `${link(p)}: ${explain({ stop: p.phase === 'stuck' ? p.cycle?.stop : undefined, reason: p.reason })}`),
+    ...loose.filter((c) => c.waitingOn === 'owner').map((c) => `${link(c)}: ${explain({ ...c, reason: c.reason ?? 'ready to merge' })}`),
     ...humanActions.map(actionText),
   ];
   const codex = capacity.codex;
@@ -67,10 +66,10 @@ export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanAct
     ['Jij beslist', owner],
     ['Blokkades', blockers.map((b) => `${recordText(b)}${b.since ? `, sinds ${clock(b.since)}` : ''}`)],
     ['Nieuwe resultaten', results.map(recordText)],
-    ['Afgerond', recent.map((c) => `${link(c)}${c.phase === 'done' ? '' : `: ${PHASE[c.phase] ?? dutchReason(c.reason)}`}`)],
+    ['Afgerond', recent.map((c) => `${link(c)}${c.phase === 'done' ? '' : `: ${PHASE[c.phase] ?? explain(c)}`}`)],
     ['Onder handen', [
       ...packages.filter((p) => p.phase === 'busy').map((p) => `${link(p)}: ${busyText(p)}`),
-      ...loose.filter((c) => c.waitingOn !== 'owner').map((c) => `${link(c)}: ${PHASE[c.phase] ?? dutchReason(c.reason)}`),
+      ...loose.filter((c) => c.waitingOn !== 'owner').map((c) => `${link(c)}: ${PHASE[c.phase] ?? explain(c)}`),
     ]],
     ['Wacht', waiting.map((p) => `${link(p)}: ${p.phase === 'invalid' ? 'de opdrachttekst klopt nog niet; Claude herstelt die' : dutchReason(p.reason)}${p.resetAt ? ` (tot ${clock(p.resetAt)})` : ''}`)],
     ['Klaar om te starten', packages.filter((p) => p.phase === 'ready').map((p) => link(p))],
