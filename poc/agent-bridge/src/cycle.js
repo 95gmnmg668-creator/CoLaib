@@ -45,7 +45,7 @@ export function repairRounds({ reviews = [], runs = [] }) {
 
 export function cycleStep(
   { pr, comments = [], reviews = [], runs = [], mainRuns = [] },
-  { now = new Date(), maxRepairs = MAX_REPAIRS, isTrusted } = {},
+  { now = new Date(), maxRepairs = MAX_REPAIRS, isTrusted = hasRole } = {},
 ) {
   const headSha = pr.head.sha;
   const rounds = repairRounds({ reviews, runs });
@@ -66,7 +66,8 @@ export function cycleStep(
   if (pr.state !== 'open') return step('closed', null);
   if (pr.draft) return step('building', 'claude');
 
-  const review = codexReviewExecution(pr, comments);
+  // An outsider's request must neither hold back ours nor make a finished review look outdated.
+  const review = codexReviewExecution(pr, comments.filter((c) => isCodex(c) || isTrusted(c)));
   const dispatchId = reviewDispatchId(pr.number, headSha);
   const requested = sentDispatches(comments, isTrusted).has(dispatchId);
   const evidence = review?.source.url;
@@ -82,7 +83,8 @@ export function cycleStep(
       : step('review', 'codex', { since: review.source.updatedAt, evidence });
   }
   if (review?.state !== 'completed') {
-    if (!requested && review?.state !== 'requested') {
+    // A pending request for an older head does not cover this one.
+    if (!requested) {
       return step('review_needed', 'claude', { action: 'request_review', dispatchId });
     }
     const since = review?.source.updatedAt;

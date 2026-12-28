@@ -36,6 +36,18 @@ test('a marker from an outsider does not hold back the real request', () => {
   assert.equal(step({ comments: [outsider] }).action, 'request_review');
 });
 
+test('a review request from an outsider changes nothing', () => {
+  const outsider = comment(50, '@codex review', at(3), 'stranger');
+  assert.equal(step({ comments: [outsider] }).action, 'request_review');
+  assert.equal(step({ comments: [...reviewed, outsider] }).action, 'start_ci');
+});
+
+test('a request that is still pending for an older head does not cover the new one', () => {
+  const result = step({ comments: [request(SHA_OLD, 1)] });
+  assert.equal(result.action, 'request_review');
+  assert.equal(result.dispatchId, reviewDispatchId(7, SHA_NEW));
+});
+
 test('findings wake Claude, a new head goes back to Codex', () => {
   const comments = [request(SHA_NEW, 1), state(SHA_NEW, 2, { findings: true, unresolved: true })];
   const repair = step({ comments, reviews: [findings(SHA_NEW)] });
