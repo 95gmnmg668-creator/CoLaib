@@ -4,7 +4,7 @@
 const SOLVED = new Set(['ci_needed', 'ci', 'ready', 'merged', 'main_ci', 'done']);
 const PHASE = {
   building: 'wordt gebouwd', review_needed: 'review wordt aangevraagd', review: 'wacht op review van Codex',
-  repair: 'Claude herstelt', ci_needed: 'tests worden gestart', ci: 'tests lopen', ready: 'klaar om samen te voegen',
+  repair: 'Claude moet iets herstellen', ci_needed: 'tests worden gestart', ci: 'tests lopen', ready: 'klaar om samen te voegen',
   merged: 'samengevoegd, controle van main ontbreekt', main_ci: 'samengevoegd, main wordt getest',
 };
 const REASON = [
@@ -37,6 +37,8 @@ const link = (item) => `[${String(item.title).replace(/[\r\n]+/g, ' ').replace(/
 export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanActions = [] }, { now = new Date(), hours = 24, timeZone = 'Europe/Amsterdam' } = {}) {
   const since = now.getTime() - hours * 3_600_000;
   const clock = (iso) => new Intl.DateTimeFormat('nl-NL', { timeZone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  // A claim proves that a session took the package, not that it is working at this moment.
+  const busyText = (p) => [PHASE[p.cycle?.phase] ?? 'opgepakt door Claude', p.activityAt && `laatst actief ${clock(p.activityAt)}`].filter(Boolean).join(', ');
   const recent = cycles.filter((c) => Date.parse(mergedAt.get(c.pr) ?? '') >= since);
   const packageCycles = new Set(packages.map((p) => p.cycle?.pr).filter(Boolean));
   const openCycles = cycles.filter((c) => !['done', 'merged', 'main_ci', 'closed'].includes(c.phase));
@@ -52,8 +54,8 @@ export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanAct
   const sections = [
     ['Jij beslist', owner],
     ['Afgerond', recent.map((c) => `${link(c)}${c.phase === 'done' ? '' : `: ${PHASE[c.phase] ?? dutchReason(c.reason)}`}`)],
-    ['Loopt nu', [
-      ...packages.filter((p) => p.phase === 'busy').map((p) => `${link(p)}: ${PHASE[p.cycle?.phase] ?? 'Claude is bezig'}`),
+    ['Onder handen', [
+      ...packages.filter((p) => p.phase === 'busy').map((p) => `${link(p)}: ${busyText(p)}`),
       ...loose.filter((c) => c.waitingOn !== 'owner').map((c) => `${link(c)}: ${PHASE[c.phase] ?? dutchReason(c.reason)}`),
     ]],
     ['Wacht', waiting.map((p) => `${link(p)}: ${p.phase === 'invalid' ? 'de opdrachttekst klopt nog niet; Claude herstelt die' : dutchReason(p.reason)}${p.resetAt ? ` (tot ${clock(p.resetAt)})` : ''}`)],

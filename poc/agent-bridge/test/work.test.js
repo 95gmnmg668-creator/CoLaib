@@ -111,13 +111,16 @@ test('two sessions that stepped back for each other do not wait forever', () => 
   assert.deepEqual(chosen(both), [[1, 'resume']]);
 });
 
+// No pull requests and no CI runs, however the cycle rules ask for them.
+const withoutPulls = (fetchImpl) => async (url, init) => {
+  if (/\/pulls\?/.test(url)) return fakeFetch({ [`GET ${url.replace('https://api.github.com', '')}`]: [] })(url, init);
+  return fetchImpl(url, init);
+};
+
 function backlogRoutes(items, extra = {}) {
   const base = '/repos/example/demo';
   return {
     [`GET ${base}/issues?state=all&per_page=100`]: items,
-    [`GET ${base}/pulls?state=open&per_page=100`]: [],
-    [`GET ${base}/pulls?state=closed&sort=updated&direction=desc&per_page=30`]: [],
-    [`GET ${base}/pulls?state=all&per_page=100`]: [],
     [`GET ${base}/git/matching-refs/heads/vakantie/claim-?per_page=100`]: [],
     ...Object.fromEntries(items.map((i) => [`GET ${base}/issues/${i.number}/comments?per_page=100`, [approve(i)]])),
     ...extra,
@@ -132,7 +135,7 @@ test('the backlog is read from GitHub; finished work releases what waited for it
     issue(4, {}, { author_association: 'NONE' }),
     issue(5, { needs: [2] }),
   ];
-  const result = await readWork(new GitHub({ fetchImpl: fakeFetch(backlogRoutes(items)) }), { repo: 'example/demo', now });
+  const result = await readWork(new GitHub({ fetchImpl: withoutPulls(fakeFetch(backlogRoutes(items))) }), { repo: 'example/demo', now });
   assert.deepEqual(result.packages.map((p) => [p.issue, p.phase]), [[1, 'done'], [2, 'ready'], [5, 'waiting']]);
   assert.deepEqual(result.plan.next.map((n) => n.branch), ['vakantie/werk-2']);
 });
@@ -145,7 +148,7 @@ test('a claimed package without a work branch yet is busy; an unreadable claim s
     ],
     [`GET ${base}/git/commits/${SHA_NEW}`]: { sha: SHA_NEW, message, committer: { date: ago(5) } },
   });
-  const read = (message) => readWork(new GitHub({ fetchImpl: fakeFetch(routes(message)) }), { repo: 'example/demo', now });
+  const read = (message) => readWork(new GitHub({ fetchImpl: withoutPulls(fakeFetch(routes(message))) }), { repo: 'example/demo', now });
   const good = await read(JSON.stringify({ issue: 2, agent: 'claude', session: 's1', attempt: 1, state: 'active' }));
   assert.equal(good.packages[0].phase, 'busy');
   assert.deepEqual(good.plan.next, []);
@@ -156,7 +159,7 @@ test('the plan comes with the claims it was based on, so a claim made later is n
   let reads = 0;
   const path = 'GET /repos/example/demo/git/matching-refs/heads/vakantie/claim-?per_page=100';
   const routes = backlogRoutes([issue(2)], { [path]: () => { reads += 1; return []; } });
-  const result = await readWork(new GitHub({ fetchImpl: fakeFetch(routes) }), { repo: 'example/demo', now });
+  const result = await readWork(new GitHub({ fetchImpl: withoutPulls(fakeFetch(routes)) }), { repo: 'example/demo', now });
   assert.equal(result.plan.next[0].issue, 2);
   assert.equal(result.claims.get(2), undefined);
   assert.equal(reads, 1);

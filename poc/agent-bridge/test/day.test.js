@@ -35,3 +35,9 @@ test('a limit names its time in the time zone of the owner', () => {
   const codex = { state: 'limited', limitAt: '2026-12-28T05:00:00Z', retryAt: '2026-12-28T08:00:00Z', resetKnown: false };
   assert.match(report({ capacity: { codex } }), /limiet bereikt op 28 december.*06:00; nieuwe poging vanaf 28 december.*09:00/);
 });
+
+test('a claimed package is shown as last seen, not as running now', () => {
+  const text = report({ packages: [item('A', { phase: 'busy', waitingOn: 'claude', activityAt: '2026-12-28T06:00:00Z' })] });
+  assert.match(text, /\[A\].*opgepakt door Claude, laatst actief 28 december.*07:00/);
+  assert.doesNotMatch(text, /is bezig|Loopt nu/);
+});

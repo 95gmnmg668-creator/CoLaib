@@ -216,7 +216,7 @@ export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mer
       issue, comments, claim, cycle, branchAt, prAt: prOf(number)?.updated_at, doneIssues, packages,
     }, { now, leaseMs, maxAttempts }));
   }
-  return { repo, observedAt: now.toISOString(), ciWorkflowFound, packages: states, plan: planWork(states, { agent, maxParallel }), cycles, claims };
+  return { repo, observedAt: now.toISOString(), ciWorkflowFound, packages: states, plan: planWork(states, { agent, maxParallel }), cycles, claims, mergedAt: new Map(pulls.map((pr) => [pr.number, pr.merged_at])) };
 }
 
 async function branchDate(github, base, branch) {

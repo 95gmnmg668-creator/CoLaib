@@ -151,7 +151,7 @@ try {
     print(await readCycles(github, { repo: values.repo, ciWorkflow: values['ci-workflow'], mergedBy: values['merged-by'] }));
   } else if (command === 'work') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
-    const { cycles, claims, ...work } = await readBacklog(github);
+    const { cycles, claims, mergedAt, ...work } = await readBacklog(github);
     print({ ...work, capacity: await readCapacity(github, { repo: values.repo, cycles }) });
   } else if (command === 'work-approve') {
     const github = writer();
@@ -164,12 +164,10 @@ try {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
     const { repo } = values;
     const work = await readBacklog(github);
-    const { data: closed } = await github.get(`/repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=30`);
     const status = values['status-issue'] && await snapshot(github, { repo, statusIssue: values['status-issue'], ownerNames: values['owner-name'], ackAuthors });
     process.stdout.write(dayReport({
       ...work,
       capacity: await readCapacity(github, { repo, cycles: work.cycles }),
-      mergedAt: new Map(closed.map((pr) => [pr.number, pr.merged_at])),
       humanActions: status?.humanActions,
     }, { hours: Number(values.hours) }));
   } else if (command === 'claude') {
