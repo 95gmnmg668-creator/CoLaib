@@ -39,8 +39,9 @@ export function sentDispatches(comments, isTrusted = hasRole) {
 
 const findingTitle = (body) => (/\*\*(.+?)\*\*/s.exec(body)?.[1] ?? '').replace(/<[^>]+>|!\[[^\]]*\]\([^)]*\)/g, '').trim();
 
-// Counts the heads that were sent back: in total, and for the fault that came back most often.
-export function repairRounds({ reviews = [], findings = [], runs = [] }) {
+// Counts the heads that were sent back: in total, and for the most repeated fault that is still there on
+// `headSha`. A fault that was fixed earlier must not use up the attempts of a new one.
+export function repairRounds({ reviews = [], findings = [], runs = [] }, headSha) {
   const heads = new Set();
   const byFault = new Map();
   const add = (fault, head) => {
@@ -58,7 +59,10 @@ export function repairRounds({ reviews = [], findings = [], runs = [] }) {
   for (const run of runs) {
     if (run.status === 'completed' && RED.has(run.conclusion)) add('ci', run.head_sha);
   }
-  return { total: heads.size, sameFault: Math.max(0, ...[...byFault.values()].map((set) => set.size)) };
+  const newest = latest(runs.filter((run) => run.head_sha === headSha && run.conclusion !== 'skipped'));
+  if (newest?.conclusion === 'success') byFault.get('ci')?.delete(headSha); // red first, green after a new run
+  const present = [...byFault.values()].filter((onHeads) => onHeads.has(headSha));
+  return { total: heads.size, sameFault: Math.max(0, ...present.map((onHeads) => onHeads.size)) };
 }
 
 // Without one workflow that decides, all pull request workflows on a head count together: one red run
@@ -82,7 +86,7 @@ export function cycleStep(
   } = {},
 ) {
   const headSha = pr.head.sha;
-  const rounds = repairRounds({ reviews, findings, runs });
+  const rounds = repairRounds({ reviews, findings, runs }, headSha);
   const step = (phase, waitingOn, extra = {}) => ({
     pr: pr.number, title: pr.title, url: pr.html_url, headSha, phase, waitingOn, repairs: rounds.total, ...extra,
   });

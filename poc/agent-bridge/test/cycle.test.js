@@ -100,10 +100,21 @@ test('different faults may continue, up to a total limit', () => {
   assert.equal(step({ comments, findings: different(6) }).phase, 'stuck');
 });
 
+test('a fault that was fixed earlier does not use up the attempts of a new one', () => {
+  const comments = [request(SHA_NEW, 1), state(SHA_NEW, 2, { findings: true, unresolved: true })];
+  const red = [run(sha(1), 'failure'), run(sha(2), 'failure'), run(sha(3), 'failure')];
+  const fresh = [finding(SHA_NEW, 'New fault')];
+  assert.equal(step({ comments, findings: fresh, runs: [...red, run(SHA_NEW, 'success')] }).phase, 'repair');
+  const rerun = [run(sha(1), 'failure'), run(sha(2), 'failure'), run(SHA_NEW, 'failure', 2), run(SHA_NEW, 'success', 3)];
+  assert.equal(step({ comments, findings: fresh, runs: rerun }).phase, 'repair');
+  const fixed = [1, 2, 3].map((digit) => finding(sha(digit), 'Fixed fault'));
+  assert.equal(step({ comments, findings: [...fixed, ...fresh] }).phase, 'repair');
+});
+
 test('findings and a red CI on one head are one round', () => {
   const rounds = repairRounds({
     reviews: [findings(SHA_NEW)], findings: [finding(SHA_NEW, 'One'), finding(SHA_NEW, 'Two')], runs: [run(SHA_NEW, 'failure')],
-  });
+  }, SHA_NEW);
   assert.deepEqual(rounds, { total: 1, sameFault: 1 });
 });
 
@@ -180,8 +191,8 @@ test('runs of an earlier pull request or a fork with the same branch name do not
   const phase = async (runs) => (await readCycles(
     new GitHub({ fetchImpl: fakeFetch(routes(runs)) }), { repo: 'example/demo', now },
   )).cycles[0].phase;
-  assert.equal(await phase([failed('1', 0, 1), failed('2', 3, 2), failed('3', 4, 1)]), 'repair');
-  assert.equal(await phase([failed('1', 2, 1), failed('2', 3, 1), failed('3', 4, 1)]), 'stuck');
+  assert.equal(await phase([failed('1', 0, 1), failed('2', 3, 2), failed(SHA_NEW[0], 4, 1)]), 'repair');
+  assert.equal(await phase([failed('1', 2, 1), failed('2', 3, 1), failed(SHA_NEW[0], 4, 1)]), 'stuck');
 });
 
 test('an unknown CI workflow is reported, other errors are not hidden', async () => {
