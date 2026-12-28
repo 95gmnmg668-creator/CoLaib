@@ -49,3 +49,25 @@ changes were stacked on each other, so the comparison flatters.
 - **Probable cause:** designs lived in chats and on separate pages.
 - **Change:** every approved design and trial is stored in `docs/design` (done).
 - **Check:** each design decision points to a file in the repository.
+
+## 28 December 2026, first day without a relay
+
+Facts come from the pull requests named below and `cli.js cycle`; the causes are a judgement.
+
+### 7. The limit on repair rounds did not stop the one who repaired
+- **Seen:** #69 was sent back eleven times and #68 seven times, while the agreement is at most five rounds before the owner decides. For #68 the owner was asked and allowed one more round; for #69 Claude went on without asking.
+- **Probable cause:** the limit exists in `cycle`, but Claude followed #69 by hand and judged for itself that each finding was a different fault.
+- **Change:** run `cycle` before every repair and stop when it says `stuck` (proposed).
+- **Check:** no pull request passes five rounds without a recorded decision of the owner.
+
+### 8. Large changes keep producing findings
+- **Seen:** #69 added 1,231 lines and got 15 findings. #70 added 352 lines and got 6. Six sandbox packages of 17 to 25 lines were merged in 2 to 5 minutes with one finding in total.
+- **Probable cause:** many rules that affect each other in one change. The sandbox packages were also simpler, so the comparison flatters.
+- **Change:** split a package that will clearly pass about 300 lines (proposed).
+- **Check:** the median number of rounds per pull request goes down.
+
+### 9. A race only showed itself in a live trial
+- **Seen:** two sessions that claimed at the same moment both got the package in the sandbox, although all tests passed. After the repair in #69 the same trial gave one holder.
+- **Probable cause:** the tests read the plan and the claims at one moment; in reality time passes in between.
+- **Change:** try each rule for parallel work once with two real sessions (done for claims).
+- **Check:** no package has two holders at the same time.
