@@ -122,6 +122,14 @@ test('a red CI that became green on the same head still counts as a round', () =
   assert.deepEqual([result(5).phase, result(5).repairs], ['stuck', 6]);
 });
 
+test('a CI that starts by itself has to be green before the review request', () => {
+  const next = (conclusion) => step({ runs: [run(SHA_NEW, conclusion)] }, { ciStartsItself: true });
+  assert.deepEqual([next('failure').phase, next('failure').action], ['repair', 'repair']);
+  assert.equal(next(null).phase, 'ci');
+  assert.equal(next('success').action, 'request_review');
+  assert.equal(step({ runs: [run(SHA_NEW, 'failure')] }).action, 'request_review', 'a CI after the review does not come first');
+});
+
 test('findings and a red CI on one head are one round', () => {
   const rounds = repairRounds({
     reviews: [findings(SHA_NEW)], findings: [finding(SHA_NEW, 'One'), finding(SHA_NEW, 'Two')], runs: [run(SHA_NEW, 'failure')],

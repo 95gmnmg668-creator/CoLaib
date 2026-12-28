@@ -117,6 +117,10 @@ export function cycleStep(
   const requested = sentDispatches(comments, isTrusted).has(dispatchId);
   const evidence = review?.source.url;
 
+  // `runs` keeps every earlier failure for the repair count; only the outcome of this head is combined.
+  const outcomes = ciStartsItself ? combineRuns(runs) : runs;
+  const run = latest(outcomes.filter((r) => r.head_sha === headSha && r.conclusion !== 'skipped'));
+
   if (review?.state === 'failed') {
     return review.reason === 'usage_limit'
       ? step('blocked', 'codex', { reason: 'Codex reached its usage limit', evidence })
@@ -130,6 +134,9 @@ export function cycleStep(
   if (review?.state !== 'completed') {
     // A pending request for an older head does not cover this one.
     if (!requested) {
+      // A CI that starts by itself comes first: a review is only requested for a green head.
+      if (ciStartsItself && run && run.status !== 'completed') return step('ci', 'ci', { since: run.created_at, evidence: run.html_url });
+      if (ciStartsItself && run && run.conclusion !== 'success') return repair(`the CI ended with ${run.conclusion}`);
       return step('review_needed', 'claude', { action: 'request_review', dispatchId });
     }
     const since = review?.source.updatedAt;
@@ -139,9 +146,6 @@ export function cycleStep(
   }
   if (review.findings?.unresolved !== false) return repair('open findings from Codex');
 
-  // `runs` keeps every earlier failure for the repair count; only the outcome of this head is combined.
-  const outcomes = ciStartsItself ? combineRuns(runs) : runs;
-  const run = latest(outcomes.filter((r) => r.head_sha === headSha && r.conclusion !== 'skipped'));
   // Path filters can mean that no workflow applies to this change. Say so instead of claiming green.
   if (!run && ciStartsItself) return step('ready', mergedBy, { action: 'merge', reason: 'no CI ran for this change' });
   if (!run) return step('ci_needed', 'claude', { action: 'start_ci', dispatchId: `ci-${pr.number}-${headSha.slice(0, 12)}` });
