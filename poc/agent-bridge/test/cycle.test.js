@@ -71,7 +71,6 @@ test('the full CI starts only after a clean review of the current head', () => {
 
 test('a red CI goes back to the developer, a green one is ready to merge', () => {
   assert.equal(step({ comments: reviewed, runs: [run(SHA_NEW, 'failure')] }).phase, 'repair');
-  assert.equal(step({ comments: reviewed, runs: [run(SHA_NEW, 'cancelled')] }).phase, 'repair');
   const ready = step({ comments: reviewed, runs: [run(SHA_NEW, 'failure', 3), run(SHA_NEW, 'success', 4)] });
   assert.deepEqual([ready.phase, ready.waitingOn, ready.action], ['ready', 'owner', 'merge']);
   assert.equal(step({ comments: reviewed, runs: [run(SHA_NEW, 'success')] }, { mergedBy: 'gate' }).waitingOn, 'gate');
@@ -128,6 +127,23 @@ test('a CI that starts by itself has to be green before the review request', () 
   assert.equal(next(null).phase, 'ci');
   assert.equal(next('success').action, 'request_review');
   assert.equal(step({ runs: [run(SHA_NEW, 'failure')] }).action, 'request_review', 'a CI after the review does not come first');
+});
+
+test('a cancelled CI is not a fault: nothing is repaired and no round is counted', () => {
+  for (const ciStartsItself of [true, false]) {
+    const result = step({ comments: reviewed, runs: [run(sha(1), 'cancelled'), run(SHA_NEW, 'cancelled')] }, { ciStartsItself });
+    assert.deepEqual([result.phase, result.waitingOn, result.action, result.repairs], ['stuck', 'owner', undefined, 0]);
+  }
+  assert.equal(step({ runs: [run(SHA_NEW, 'cancelled')] }, { ciStartsItself: true }).phase, 'stuck');
+  const afterPush = step({ comments: reviewed, runs: [run(sha(1), 'cancelled'), run(SHA_NEW, 'success')] });
+  assert.deepEqual([afterPush.phase, afterPush.repairs], ['ready', 0]);
+});
+
+test('every CI outcome that asks for a repair counts as a round', () => {
+  for (const conclusion of ['failure', 'timed_out', 'startup_failure', 'action_required']) {
+    const result = step({ comments: reviewed, runs: [run(SHA_NEW, conclusion)] });
+    assert.deepEqual([result.phase, result.repairs], ['repair', 1], conclusion);
+  }
 });
 
 test('findings and a red CI on one head are one round', () => {
