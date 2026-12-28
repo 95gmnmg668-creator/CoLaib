@@ -28,7 +28,7 @@ test('a reviewed pull request appears once: as an assignment, not also as a revi
   const github = new GitHub({ fetchImpl: fakeFetch({
     [`GET ${base}/pulls?state=open&per_page=10`]: [pr],
     [`GET ${base}/pulls?state=open&per_page=100`]: [pr],
-    [`GET ${base}/pulls?state=closed&sort=updated&direction=desc&per_page=30`]: [],
+    [`GET ${base}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=1`]: [],
     [`GET ${base}/issues/7/comments?per_page=100`]: comments,
     [`GET ${base}/pulls/7/reviews?per_page=100`]: [],
     [`GET ${base}/pulls/7/comments?per_page=100`]: [],
