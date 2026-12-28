@@ -111,6 +111,17 @@ test('a fault that was fixed earlier does not use up the attempts of a new one',
   assert.equal(step({ comments, findings: [...fixed, ...fresh] }).phase, 'repair');
 });
 
+test('a red CI that became green on the same head still counts as a round', () => {
+  const comments = [request(SHA_NEW, 1), state(SHA_NEW, 2, { findings: true, unresolved: true })];
+  const recovered = (count) => Array.from({ length: count }, (_, i) => [
+    { ...run(sha(i), 'failure', 2), workflow_id: 1 }, { ...run(sha(i), 'success', 3), workflow_id: 1 },
+  ]).flat();
+  const last = { ...run(SHA_NEW, 'success'), workflow_id: 1 };
+  const result = (count) => step({ comments, reviews: [findings(SHA_NEW)], runs: [...recovered(count), last] }, { ciStartsItself: true });
+  assert.deepEqual([result(4).phase, result(4).repairs], ['repair', 5]);
+  assert.deepEqual([result(5).phase, result(5).repairs], ['stuck', 6]);
+});
+
 test('findings and a red CI on one head are one round', () => {
   const rounds = repairRounds({
     reviews: [findings(SHA_NEW)], findings: [finding(SHA_NEW, 'One'), finding(SHA_NEW, 'Two')], runs: [run(SHA_NEW, 'failure')],
@@ -139,6 +150,7 @@ test('a merge is only done when the CI on the merge commit is green', () => {
   assert.equal(main(null), 'main_ci');
   assert.equal(main('success'), 'done');
   assert.equal(main('failure'), 'stuck');
+  assert.equal(main('cancelled'), 'merged');
 });
 
 test('without one deciding workflow, the newest run of every workflow has to be green', () => {
@@ -147,6 +159,8 @@ test('without one deciding workflow, the newest run of every workflow has to be 
   assert.equal(outcome(of(1, 'success'), of(2, 'success')), 'ready');
   assert.equal(outcome(of(1, 'success'), of(2, 'failure')), 'repair');
   assert.equal(outcome(of(1, 'success'), of(2, null)), 'ci');
+  const [worst] = combineRuns([of(1, 'cancelled'), of(2, 'failure')]);
+  assert.equal(worst.conclusion, 'failure');
   assert.equal(outcome(of(1, 'failure', 2), of(1, 'success', 3)), 'ready');
   const none = step({ comments: reviewed }, { ciStartsItself: true });
   assert.deepEqual([none.phase, none.reason], ['ready', 'no CI ran for this change']);
@@ -155,7 +169,7 @@ test('without one deciding workflow, the newest run of every workflow has to be 
 const base = '/repos/example/demo';
 const lists = (open) => ({
   [`GET ${base}/pulls?state=open&per_page=100`]: open,
-  [`GET ${base}/pulls?state=closed&sort=updated&direction=desc&per_page=30`]: [],
+  [`GET ${base}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=1`]: [],
 });
 const details = (number, comments = []) => ({
   [`GET ${base}/issues/${number}/comments?per_page=100`]: comments,
@@ -195,6 +209,23 @@ test('runs of an earlier pull request or a fork with the same branch name do not
   assert.equal(await phase([failed('1', 2, 1), failed('2', 3, 1), failed(SHA_NEW[0], 4, 1)]), 'stuck');
 });
 
+test('recent merges beyond the first page are followed, older pages are not read', async () => {
+  const days = (count) => new Date(now.getTime() - count * 86_400_000).toISOString();
+  const path = (page) => `${base}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`;
+  const updated = (count, day) => Array.from({ length: count }, () => ({ merged_at: null, updated_at: days(day) }));
+  const merge = 'c'.repeat(40);
+  const pr = { ...pull(7, SHA_NEW), state: 'closed', merged_at: days(1), updated_at: days(1), merge_commit_sha: merge, head: { sha: SHA_NEW, ref: 'seven' } };
+  const fetchImpl = fakeFetch({
+    ...lists([]), ...details(7),
+    [`GET ${path(1)}`]: updated(100, 0), [`GET ${path(2)}`]: [pr, ...updated(99, 30)],
+    [`GET ${base}/actions/runs?event=pull_request&branch=seven&per_page=100`]: { workflow_runs: [] },
+    [`GET ${base}/actions/runs?head_sha=${merge}&per_page=100`]: { workflow_runs: [] },
+  });
+  const { cycles } = await readCycles(new GitHub({ fetchImpl }), { repo: 'example/demo', now });
+  assert.deepEqual(cycles.map((cycle) => cycle.pr), [7]);
+  assert.equal(fetchImpl.calls.some((call) => call.path === path(3)), false);
+});
+
 test('an unknown CI workflow is reported, other errors are not hidden', async () => {
   const seven = { ...pull(7, SHA_NEW), head: { sha: SHA_NEW, ref: 'seven' } };
   const routes = { ...lists([seven]), ...details(7) };
@@ -221,7 +252,7 @@ test('after a merge the workflows on the merge commit count, scheduled runs do n
   const pr = { ...pull(7, SHA_NEW), state: 'closed', merged_at: at(3), merge_commit_sha: merge, head: { sha: SHA_NEW, ref: 'seven' } };
   const phase = async (...runs) => (await readCycles(new GitHub({ fetchImpl: fakeFetch({
     ...lists([]), ...details(7, reviewed),
-    [`GET ${base}/pulls?state=closed&sort=updated&direction=desc&per_page=30`]: [pr],
+    [`GET ${base}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=1`]: [pr],
     [`GET ${base}/actions/runs?event=pull_request&branch=seven&per_page=100`]: { workflow_runs: [] },
     [`GET ${base}/actions/runs?head_sha=${merge}&per_page=100`]: { workflow_runs: runs },
   }) }), { repo: 'example/demo', now })).cycles[0].phase;

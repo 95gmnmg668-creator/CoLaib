@@ -59,8 +59,8 @@ export function repairRounds({ reviews = [], findings = [], runs = [] }, headSha
   for (const run of runs) {
     if (run.status === 'completed' && RED.has(run.conclusion)) add('ci', run.head_sha);
   }
-  const newest = latest(runs.filter((run) => run.head_sha === headSha && run.conclusion !== 'skipped'));
-  if (newest?.conclusion === 'success') byFault.get('ci')?.delete(headSha); // red first, green after a new run
+  const [outcome] = combineRuns(runs.filter((run) => run.head_sha === headSha));
+  if (!RED.has(outcome?.conclusion)) byFault.get('ci')?.delete(headSha); // red first, repeated since
   const present = [...byFault.values()].filter((onHeads) => onHeads.has(headSha));
   return { total: heads.size, sameFault: Math.max(0, ...present.map((onHeads) => onHeads.size)) };
 }
@@ -71,7 +71,8 @@ export function combineRuns(runs) {
   const byHead = Map.groupBy(runs, (run) => run.head_sha);
   return [...byHead.values()].map((onHead) => {
     const newest = [...Map.groupBy(onHead, (run) => run.workflow_id).values()].map(latest);
-    return newest.find((run) => run.status === 'completed' && !['success', 'skipped', 'neutral'].includes(run.conclusion))
+    return newest.find((run) => run.status === 'completed' && RED.has(run.conclusion))
+      ?? newest.find((run) => run.status === 'completed' && !['success', 'skipped', 'neutral'].includes(run.conclusion))
       ?? newest.find((run) => run.status !== 'completed')
       ?? newest.find((run) => run.conclusion === 'success')
       ?? newest[0];
@@ -103,6 +104,8 @@ export function cycleStep(
     if (!run) return step('merged', null, { reason: 'no CI run on the merge commit' });
     if (run.status !== 'completed') return step('main_ci', 'ci', { since: run.created_at });
     if (run.conclusion === 'success') return step('done', null);
+    // A newer push to main cancels this run and is checked itself. That needs nobody's attention.
+    if (run.conclusion === 'cancelled') return step('merged', null, { reason: 'the CI on the merge commit was cancelled', evidence: run.html_url });
     return step('stuck', 'owner', { reason: `main is not green after the merge: ${run.conclusion}`, evidence: run.html_url });
   }
   if (pr.state !== 'open') return step('closed', null);
@@ -136,7 +139,9 @@ export function cycleStep(
   }
   if (review.findings?.unresolved !== false) return repair('open findings from Codex');
 
-  const run = latest(runs.filter((r) => r.head_sha === headSha && r.conclusion !== 'skipped'));
+  // `runs` keeps every earlier failure for the repair count; only the outcome of this head is combined.
+  const outcomes = ciStartsItself ? combineRuns(runs) : runs;
+  const run = latest(outcomes.filter((r) => r.head_sha === headSha && r.conclusion !== 'skipped'));
   // Path filters can mean that no workflow applies to this change. Say so instead of claiming green.
   if (!run && ciStartsItself) return step('ready', mergedBy, { action: 'merge', reason: 'no CI ran for this change' });
   if (!run) return step('ci_needed', 'claude', { action: 'start_ci', dispatchId: `ci-${pr.number}-${headSha.slice(0, 12)}` });
@@ -159,6 +164,16 @@ function belongsTo(pr, run) {
   return run.head_repository?.id === pr.head.repo?.id && Date.parse(run.created_at) >= Date.parse(pr.created_at);
 }
 
+// A merge is also an update, so nothing after the first older update can have been merged since.
+async function closedSince(github, base, cutoff) {
+  const closed = [];
+  for (let page = 1; ; page += 1) {
+    const { data } = await github.get(`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=${page}`);
+    closed.push(...data);
+    if (data.length < 100 || Date.parse(data.at(-1).updated_at) < cutoff) return closed;
+  }
+}
+
 // Reads every open pull request plus the recently merged ones.
 //
 // `ciWorkflow` names the workflow that decides, for a project that runs its full CI after the review.
@@ -168,8 +183,8 @@ export async function readCycles(github, {
 }) {
   const base = `/repos/${repo}`;
   const { data: open } = await github.getAll(`${base}/pulls?state=open&per_page=100`);
-  const { data: closed } = await github.get(`${base}/pulls?state=closed&sort=updated&direction=desc&per_page=30`);
   const cutoff = now.getTime() - mergedWithinDays * 86_400_000;
+  const closed = await closedSince(github, base, cutoff);
   const merged = closed.filter((pr) => Date.parse(pr.merged_at ?? '') >= cutoff);
   const all = ciWorkflow === ALL_CHECKS;
   const runsPath = all ? `${base}/actions/runs` : `${base}/actions/workflows/${encodeURIComponent(ciWorkflow)}/runs`;
@@ -191,8 +206,7 @@ export async function readCycles(github, {
     const { data: findings } = await github.getAll(`${base}/pulls/${pr.number}/comments?per_page=100`);
     // One named workflow counts however it was started; otherwise only what the pull request started.
     const branch = `branch=${encodeURIComponent(pr.head.ref)}`;
-    const branchRuns = (await readRuns(all ? `event=pull_request&${branch}` : branch)).filter((run) => belongsTo(pr, run));
-    const runs = all ? combineRuns(branchRuns) : branchRuns;
+    const runs = (await readRuns(all ? `event=pull_request&${branch}` : branch)).filter((run) => belongsTo(pr, run));
     // Scheduled and comment runs also carry the newest main commit, but say nothing about this merge.
     // A merge by a workflow starts no push run, so the merge gate dispatches the check itself.
     const onMain = pr.merged_at
