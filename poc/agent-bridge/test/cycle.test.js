@@ -184,6 +184,14 @@ test('a gate that does not merge becomes visible', () => {
   assert.equal(phase(20), 'stuck');
 });
 
+test('the gate gets its time from the last thing that became ready, also when that is the review', () => {
+  const runs = [{ ...run(SHA_NEW, 'success', 4), updated_at: at(5) }];
+  const comments = [request(SHA_NEW, 6), state(SHA_NEW, 20)];
+  const phase = (minute) => step({ comments, runs }, { mergedBy: 'gate', ciStartsItself: true, now: new Date(at(minute)) }).phase;
+  assert.equal(phase(21), 'ready');
+  assert.equal(phase(31), 'stuck');
+});
+
 test('without one deciding workflow, the newest run of every workflow has to be green', () => {
   const of = (workflow, conclusion, minute) => ({ ...run(SHA_NEW, conclusion, minute), workflow_id: workflow });
   const outcome = (...runs) => step({ comments: reviewed, runs: combineRuns(runs) }, { ciStartsItself: true }).phase;

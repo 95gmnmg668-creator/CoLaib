@@ -157,8 +157,9 @@ export function cycleStep(
   if (!run) return step('ci_needed', 'claude', { action: 'start_ci', dispatchId: `ci-${pr.number}-${headSha.slice(0, 12)}` });
   if (run.status !== 'completed') return step('ci', 'ci', { since: run.created_at, evidence: run.html_url });
   if (!GREEN.has(run.conclusion)) return notGreen(run);
-  // The gate acts right after the CI. When it does not, waiting longer changes nothing.
-  if (mergedBy === 'gate' && overdue(run.updated_at, START_TIMEOUT_MS)) {
+  // The gate acts once the CI and the review are both ready. When it does not, waiting longer changes nothing.
+  const waiting = [run.updated_at, review.source.updatedAt].every((since) => overdue(since, START_TIMEOUT_MS));
+  if (mergedBy === 'gate' && waiting) {
     return step('stuck', 'owner', { reason: 'the merge gate did not merge a ready pull request', evidence: run.html_url });
   }
   return step('ready', mergedBy, { action: 'merge', dispatchId: `merge-${pr.number}-${headSha.slice(0, 12)}`, evidence: run.html_url });
