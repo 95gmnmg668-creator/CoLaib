@@ -3,7 +3,7 @@
 //
 //   node src/cli.js snapshot --repo owner/name [--status-issue N] [--owner-name Name]
 //   node src/cli.js analyse --repo owner/name [--days 14] [--json]
-//   node src/cli.js cycle --repo owner/name [--ci-workflow file.yml]   (per pull request: who has to do what next)
+//   node src/cli.js cycle --repo owner/name [--ci-workflow file.yml] [--merged-by gate]   (per pull request: who has to do what next)
 //   node src/cli.js work --repo owner/name   (the approved backlog, what may start or resume now, and Codex retries)
 //   node src/cli.js work-approve --repo owner/name --issue N --source <where the owner approved> [--live --allow-write owner/name]
 //   node src/cli.js work-claim --repo owner/name --issue N --session <name> [--action take|keep|pause] [--reason "..." --reset-at <time>]
@@ -24,7 +24,7 @@ import { parseArgs } from 'node:util';
 import { GitHub } from './github.js';
 import { Ledger } from './ledger.js';
 import { snapshot } from './snapshot.js';
-import { DEFAULT_CI_WORKFLOW, readCycles } from './cycle.js';
+import { ALL_CHECKS, readCycles } from './cycle.js';
 import { areasOverlap, readWork, renderApproval } from './work.js';
 import { nextClaim, readClaims, writeClaim } from './claims.js';
 import { readCapacity } from './capacity.js';
@@ -45,7 +45,8 @@ const { positionals, values } = parseArgs({
     'owner-name': { type: 'string', multiple: true, default: ['owner'] },
     'ack-author': { type: 'string', multiple: true, default: [] },
     days: { type: 'string', default: '14' },
-    'ci-workflow': { type: 'string', default: DEFAULT_CI_WORKFLOW },
+    'ci-workflow': { type: 'string', default: ALL_CHECKS },
+    'merged-by': { type: 'string', default: 'owner' },
     source: { type: 'string' },
     session: { type: 'string' },
     action: { type: 'string', default: 'take' },
@@ -94,7 +95,7 @@ function writer() {
 }
 
 function readBacklog(github) {
-  return readWork(github, { repo: values.repo, agent: values.agent, ciWorkflow: values['ci-workflow'], maxParallel: Number(values['max-parallel']) });
+  return readWork(github, { repo: values.repo, agent: values.agent, ciWorkflow: values['ci-workflow'], mergedBy: values['merged-by'], maxParallel: Number(values['max-parallel']) });
 }
 
 // Taking a package is allowed only when the plan offers it at this moment.
@@ -118,15 +119,14 @@ async function claimWork() {
   github.assertWritable(repo);
   const written = await writeClaim({ repo, dir, current, claim });
   if (!written.held || action !== 'take') return written;
-  // Another session may have claimed a package with the same files at the same moment. Whoever sees
-  // that steps back; both may do so, which costs a round but never gives two writers.
+  // Another session may have claimed something at the same moment. Whoever sees that this is one too
+  // many steps back; both may do so, which costs a round but never gives two writers.
   const { packages } = await readBacklog(github);
-  const mine = packages.find((p) => p.issue === issue);
-  const clash = packages.find((p) => p.issue !== issue && p.attempt && !['done', 'stalled'].includes(p.phase) && areasOverlap(p.areas, mine.areas));
-  if (!clash) return written;
-  const back = nextClaim(written.claim, { issue, agent: claim.agent, session, action: 'pause', reason: `same files as #${clash.issue}` });
+  const conflict = claimConflict(packages, issue, { maxParallel: Number(values['max-parallel']) });
+  if (!conflict) return written;
+  const back = nextClaim(written.claim, { issue, agent: claim.agent, session, action: 'pause', reason: conflict });
   await writeClaim({ repo, dir, current: written.claim, claim: back });
-  return { held: false, reason: `touches the same files as #${clash.issue}` };
+  return { held: false, reason: conflict };
 }
 
 try {
@@ -142,7 +142,7 @@ try {
     else process.stdout.write(renderAnalysis(report));
   } else if (command === 'cycle') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
-    print(await readCycles(github, { repo: values.repo, ciWorkflow: values['ci-workflow'] }));
+    print(await readCycles(github, { repo: values.repo, ciWorkflow: values['ci-workflow'], mergedBy: values['merged-by'] }));
   } else if (command === 'work') {
     const github = new GitHub({ token: process.env.GITHUB_TOKEN });
     const { cycles, claims, ...work } = await readBacklog(github);

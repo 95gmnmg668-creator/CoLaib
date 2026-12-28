@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalState, areasOverlap, parseWork, planWork, readWork, renderApproval, workDigest, workState } from '../src/work.js';
+import { approvalState, areasOverlap, claimConflict, parseWork, planWork, readWork, renderApproval, stopReason, workDigest, workState } from '../src/work.js';
 import { GitHub } from '../src/github.js';
 import { comment, fakeFetch, SHA_NEW } from './fake-github.js';
 
@@ -160,4 +160,26 @@ test('the plan comes with the claims it was based on, so a claim made later is n
   assert.equal(result.plan.next[0].issue, 2);
   assert.equal(result.claims.get(2), undefined);
   assert.equal(reads, 1);
+});
+
+test('a merge without a gate is the decision of the owner and does not hold up other work', () => {
+  const result = state(issue(1), { claim: claim(), cycle: { phase: 'ready', waitingOn: 'owner' } });
+  assert.deepEqual([result.phase, result.waitingOn, result.reason], ['decision', 'owner', 'ready to merge']);
+  assert.equal(state(issue(1), { claim: claim(), cycle: { phase: 'ready', waitingOn: 'gate' } }).phase, 'busy');
+});
+
+test('the holder stops when the approval no longer fits or a decision is open', () => {
+  const item = issue(1, {}, { title: 'Changed' });
+  assert.match(stopReason(state(item, { comments: [approve(issue(1))], claim: claim() })), /changed after the approval/);
+  assert.match(stopReason(state(issue(1, {}, { labels: [{ name: 'besluit-nodig' }] }), { claim: claim() })), /decision/);
+  assert.equal(stopReason(state(issue(1), { claim: claim() })), null);
+  assert.match(stopReason(undefined), /not in the backlog/);
+});
+
+test('after a claim, one package too many or one on the same files steps back', () => {
+  const busy = (n, extra) => s(n, 'busy', { attempt: 1, ...extra });
+  assert.equal(claimConflict([busy(1), busy(2), busy(3)], 3), null);
+  assert.match(claimConflict([busy(1), busy(2), busy(3), busy(4)], 4), /already 3/);
+  assert.match(claimConflict([busy(1, { areas: ['src'] }), busy(2, { areas: ['src/a'] })], 2), /same files as #1/);
+  assert.equal(claimConflict([s(1, 'stalled', { attempt: 1, areas: ['src'] }), busy(2, { areas: ['src'] })], 2), null);
 });

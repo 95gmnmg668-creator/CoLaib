@@ -11,7 +11,10 @@ const REASON = [
   [/^not approved yet$/, 'nog niet goedgekeurd'],
   [/^the text changed after the approval$/, 'de tekst is na je akkoord gewijzigd'],
   [/^a decision is open on the issue$/, 'er staat een vraag voor je open'],
-  [/^still not right after (\d+) automatic repairs.*$/, 'na $1 herstelpogingen nog niet goed'],
+  [/^ready to merge$/, 'klaar, wacht op jouw akkoord om samen te voegen'],
+  [/^no CI ran for this change$/, 'klaar om samen te voegen; er liep geen CI voor deze wijziging'],
+  [/^the same fault came back after (\d+) automatic repairs.*$/, 'dezelfde fout kwam na $1 herstelpogingen terug'],
+  [/^not right after (\d+) repair rounds.*$/, 'na $1 herstelrondes nog niet goed'],
   [/^stopped (\d+) times without finishing$/, '$1 keer gestopt zonder af te ronden'],
   [/^needs (.*)$/, 'wacht op $1'],
   [/^Codex reached its usage limit$/, 'Codex zit aan zijn limiet'],
@@ -42,7 +45,7 @@ export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanAct
   const waiting = packages.filter((p) => ['waiting', 'paused', 'stalled', 'invalid'].includes(p.phase));
   const owner = [
     ...packages.filter((p) => p.waitingOn === 'owner').map((p) => `${link(p)}: ${dutchReason(p.reason)}`),
-    ...loose.filter((c) => c.waitingOn === 'owner').map((c) => `${link(c)}: ${dutchReason(c.reason)}`),
+    ...loose.filter((c) => c.waitingOn === 'owner').map((c) => `${link(c)}: ${dutchReason(c.reason ?? 'ready to merge')}`),
     ...humanActions.map((a) => (a.source?.url ? `${link({ title: a.what, url: a.source.url })}` : a.what)),
   ];
   const codex = capacity.codex;

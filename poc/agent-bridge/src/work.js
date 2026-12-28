@@ -17,6 +17,7 @@ export const DECISION_LABEL = 'besluit-nodig';
 export const MAX_ATTEMPTS = 3;
 export const MAX_PARALLEL = 3;
 export const LEASE_MS = 2 * 60 * 60_000; // no commit, claim or pull request activity for this long: stalled
+const MAIN_CI_START_MS = 30 * 60_000;
 
 const WORK_RE = /<!--\s*colaib-work:v1\s+(\{[\s\S]*?\})\s*-->/g;
 const APPROVAL_RE = /<!--\s*colaib-approval:v1\s+(\{[\s\S]*?\})\s*-->/g;
@@ -117,6 +118,7 @@ export function workState(work, { issue, comments, claim, cycle, branchAt, prAt,
     return state('proposed', 'owner', { reason: approval === 'changed' ? 'the text changed after the approval' : 'not approved yet' });
   }
   if (issue.labels.some((l) => (l.name ?? l) === DECISION_LABEL)) return state('decision', 'owner', { reason: 'a decision is open on the issue' });
+  if (cycle?.phase === 'ready' && cycle.waitingOn === 'owner') return state('decision', 'owner', { reason: 'ready to merge' });
   if (cycle?.phase === 'stuck') return state('stuck', 'owner', { reason: cycle.reason });
 
   if (claim) {
@@ -164,24 +166,26 @@ export function planWork(states, { agent, maxParallel = MAX_PARALLEL }) {
   return { agent, next, held };
 }
 
-export async function readWork(github, { repo, agent = 'claude', ciWorkflow, now = new Date(), leaseMs, maxAttempts, maxParallel }) {
+export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mergedBy, now = new Date(), leaseMs, maxAttempts, maxParallel }) {
   const base = `/repos/${repo}`;
   const { data: items } = await github.getAll(`${base}/issues?state=all&per_page=100`);
   const issues = items.filter((i) => !i.pull_request && isTrusted(i));
   const works = issues.map((issue) => ({ issue, work: parseWork(issue) })).filter(({ work }) => work);
   const packages = new Map(works.map(({ work }) => [work.issue, work]));
-  const { cycles, ciWorkflowFound } = await readCycles(github, { repo, ciWorkflow, now });
+  const { cycles, ciWorkflowFound } = await readCycles(github, { repo, ciWorkflow, mergedBy, now });
   const { data: pulls } = await github.getAll(`${base}/pulls?state=all&per_page=100`);
   const claims = await readClaims(github, repo);
 
   const prOf = (number) => pulls.filter((pr) => pr.head.ref === workBranch(number) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase())
     .sort((a, b) => b.number - a.number)[0];
   const cycleOf = (number) => cycles.find((c) => c.pr === prOf(number)?.number);
-  // Finished means merged with a green main. Beyond the window of readCycles only the issue tells.
+  // Finished means merged with a green main. Path filters can mean that no CI ever runs on main, so
+  // after half an hour without a run a merge counts too. Beyond the window of readCycles only the issue tells.
+  const settled = (number) => now.getTime() - Date.parse(prOf(number).merged_at) > MAIN_CI_START_MS;
   const doneIssues = new Set(issues.filter((issue) => {
     if (!packages.has(issue.number)) return issue.state === 'closed' && issue.state_reason === 'completed';
     const cycle = cycleOf(issue.number);
-    return cycle ? cycle.phase === 'done' : issue.state === 'closed' && issue.state_reason === 'completed';
+    return cycle ? cycle.phase === 'done' || (cycle.phase === 'merged' && settled(issue.number)) : issue.state === 'closed' && issue.state_reason === 'completed';
   }).map((issue) => issue.number));
 
   const states = [];
