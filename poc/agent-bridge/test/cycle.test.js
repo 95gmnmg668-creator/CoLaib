@@ -130,6 +130,13 @@ test('a merge is only done when the CI on the merge commit is green', () => {
   assert.equal(main('failure'), 'stuck');
 });
 
+test('a gate that does not merge becomes visible', () => {
+  const runs = [{ ...run(SHA_NEW, 'success'), updated_at: at(4) }];
+  const phase = (minute) => step({ comments: reviewed, runs }, { mergedBy: 'gate', now: new Date(at(minute)) }).phase;
+  assert.equal(phase(5), 'ready');
+  assert.equal(phase(20), 'stuck');
+});
+
 test('without one deciding workflow, the newest run of every workflow has to be green', () => {
   const of = (workflow, conclusion, minute) => ({ ...run(SHA_NEW, conclusion, minute), workflow_id: workflow });
   const outcome = (...runs) => step({ comments: reviewed, runs: combineRuns(runs) }, { ciStartsItself: true }).phase;

@@ -138,6 +138,10 @@ export function cycleStep(
   if (!run) return step('ci_needed', 'claude', { action: 'start_ci', dispatchId: `ci-${pr.number}-${headSha.slice(0, 12)}` });
   if (run.status !== 'completed') return step('ci', 'ci', { since: run.created_at, evidence: run.html_url });
   if (run.conclusion !== 'success') return repair(`the full CI ended with ${run.conclusion}`);
+  // The gate acts right after the CI. When it does not, waiting longer changes nothing.
+  if (mergedBy === 'gate' && overdue(run.updated_at, START_TIMEOUT_MS)) {
+    return step('stuck', 'owner', { reason: 'the merge gate did not merge a ready pull request', evidence: run.html_url });
+  }
   return step('ready', mergedBy, { action: 'merge', dispatchId: `merge-${pr.number}-${headSha.slice(0, 12)}`, evidence: run.html_url });
 
   function overdue(since, limit) {
