@@ -89,12 +89,10 @@ export async function overview(github, options) {
   const { repo, ciWorkflow, mergedBy, mergedWithinDays = 1 } = options;
   const base = await snapshot(github, options);
   const reading = await readCycles(github, { repo, ciWorkflow, mergedBy, mergedWithinDays });
-  const { cycles: read, ciWorkflowFound } = reading;
-  const { packages } = await readWork(github, { repo, ciWorkflow, mergedBy, read: reading });
   // A red main is one action, whatever merge it came from, and ends when main is green again.
-  const { failures, unknown } = await mainFailures(github, { repo, ciWorkflow });
-  const cycles = read.map((cycle) => (cycle.stop === 'main_red' && !failures.length && !unknown.length
-    ? { ...cycle, phase: 'done', waitingOn: null, stop: undefined, reason: 'main is green again' } : cycle));
+  const main = await mainFailures(github, { repo, ciWorkflow });
+  const { failures, unknown } = main;
+  const { packages, cycles } = await readWork(github, { repo, ciWorkflow, mergedBy, read: { ...reading, main } });
   const actions = cycles.filter((cycle) => cycle.stop !== 'main_red' || !failures.length).map(ownerAction).filter(Boolean);
   return {
     ...base,
@@ -103,7 +101,7 @@ export async function overview(github, options) {
     executions: base.executions.filter(keep),
     cycles,
     packages: backlog(packages),
-    ciWorkflowFound,
+    ciWorkflowFound: reading.ciWorkflowFound,
     mainUnknown: unknown,
     stats: { ...github.stats },
   };

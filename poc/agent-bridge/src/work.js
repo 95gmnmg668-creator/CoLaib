@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { TRUSTED_ASSOCIATIONS } from './snapshot.js';
 import { readClaims, workBranch } from './claims.js';
-import { ALL_CHECKS, combineRuns, cycleStep, readCycles } from './cycle.js';
+import { ALL_CHECKS, combineRuns, cycleStep, mainFailures, readCycles, recovered } from './cycle.js';
 
 export const AGENTS = Object.freeze(['claude', 'codex']);
 export const DECISION_LABEL = 'besluit-nodig';
@@ -219,14 +219,15 @@ export function claimConflict(states, issue, { maxParallel = MAX_PARALLEL } = {}
   return states.filter((s) => s.phase === 'busy').length > maxParallel ? `already ${maxParallel} packages at the same time` : null;
 }
 
-// `read` is a result of readCycles that the caller already has; reading it twice would double the requests.
+// `read` is a result of readCycles that the caller already has, with the outcome of mainFailures as `main`;
+// reading them twice would double the requests.
 export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mergedBy, now = new Date(), leaseMs, maxAttempts, maxParallel, read }) {
   const base = `/repos/${repo}`;
   const { data: items } = await github.getAll(`${base}/issues?state=all&per_page=100`);
   const issues = items.filter((i) => !i.pull_request && isTrusted(i));
   const works = issues.map((issue) => ({ issue, work: parseWork(issue) })).filter(({ work }) => work);
   const packages = new Map(works.map(({ work }) => [work.issue, work]));
-  const { cycles, ciWorkflowFound } = read ?? await readCycles(github, { repo, ciWorkflow, mergedBy, now });
+  const { cycles: readings, ciWorkflowFound, main: knownMain } = read ?? await readCycles(github, { repo, ciWorkflow, mergedBy, now });
   const { data: pulls } = await github.getAll(`${base}/pulls?state=all&per_page=100`);
   const claims = await readClaims(github, repo);
 
@@ -237,12 +238,16 @@ export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mer
   const older = new Map();
   for (const number of packages.keys()) {
     const pr = prOf(number);
-    if (!pr?.merged_at || cycles.some((c) => c.pr === pr.number)) continue;
+    if (!pr?.merged_at || readings.some((c) => c.pr === pr.number)) continue;
     older.set(pr.number, cycleStep({ pr, mainRuns: await mainRunsOf(github, base, pr, ciWorkflow) }, { now, mergedBy }));
   }
+  // The run of the merge itself stays red after a repair, so the state of main now decides.
+  const broke = [...readings, ...older.values()].some((c) => c.stop === 'main_red');
+  const main = knownMain ?? (broke ? await mainFailures(github, { repo, ciWorkflow }) : undefined);
+  const cycles = readings.map((c) => recovered(c, main));
   const cycleOf = (number) => {
     const pr = prOf(number)?.number;
-    return cycles.find((c) => c.pr === pr) ?? older.get(pr);
+    return cycles.find((c) => c.pr === pr) ?? recovered(older.get(pr), main);
   };
   // Finished means merged with a green main. Path filters can mean that no CI ever runs on main, so
   // after half an hour without a run a merge counts too. The issue itself may stay open: a merge by a

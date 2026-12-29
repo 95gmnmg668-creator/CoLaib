@@ -215,6 +215,10 @@ export async function mainFailures(github, { repo, ciWorkflow = ALL_CHECKS }) {
   return { failures, unknown };
 }
 
+// A merge that broke main is finished once main is green again. An unknown outcome is not a recovery.
+export const recovered = (cycle, main) => (cycle?.stop === 'main_red' && main && !main.failures.length && !main.unknown.length
+  ? { ...cycle, phase: 'done', waitingOn: null, stop: undefined, reason: 'main is green again' } : cycle);
+
 // The newest run that says something about the branch. A cancelled or skipped run has no outcome. Any run of the
 // same workflow can show that it works again, but only a push or a dispatched check can report the branch as red.
 async function lastOutcome(github, path) {

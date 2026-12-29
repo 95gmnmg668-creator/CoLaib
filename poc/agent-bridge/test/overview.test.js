@@ -102,6 +102,31 @@ test('a merge that made main red gives one action, and is done once main is gree
   assert.deepEqual([unknown.cycles[0].phase, unknown.humanActions.length, unknown.mainUnknown], ['stuck', 1, ['Checks']]);
 });
 
+test('the backlog follows the recovery of main, for a merge of today and one of last week', async () => {
+  const base = '/repos/example/demo';
+  for (const age of [0, 7]) {
+    const day = new Date(Date.now() - age * 86_400_000).toISOString();
+    const pr = {
+      ...pull(7, SHA_NEW), state: 'closed', merged_at: day, updated_at: day, merge_commit_sha: 'c'.repeat(40),
+      head: { sha: SHA_NEW, ref: 'vakantie/werk-1', repo: { full_name: 'example/demo' } },
+    };
+    const items = [[1, {}], [2, { needs: [1] }]].map(([number, data]) => ({
+      number, title: `Package ${number}`, state: 'open', labels: [], author_association: 'OWNER', html_url: 'u', body: `<!-- colaib-work:v1 ${JSON.stringify(data)} -->`,
+    }));
+    const red = mainRun(1, 'failure', '01');
+    const read = (main) => overview(mainOnly({ main, closed: [pr], extra: {
+      [`GET ${base}/issues?state=all&per_page=100`]: items,
+      ...Object.fromEntries(items.map((item) => [`GET ${base}/issues/${item.number}/comments?per_page=100`, [comment(1, renderApproval(item, 'test'), '2026-12-01T10:00:00Z')]])),
+      [`GET ${base}/issues/7/comments?per_page=100`]: [], [`GET ${base}/pulls/7/reviews?per_page=100`]: [], [`GET ${base}/pulls/7/comments?per_page=100`]: [],
+      [`GET ${base}/actions/runs?event=pull_request&branch=vakantie%2Fwerk-1&per_page=100`]: { workflow_runs: [] },
+      [`GET ${base}/actions/runs?head_sha=${pr.merge_commit_sha}&per_page=100`]: { workflow_runs: [red] },
+    } }), { repo: 'example/demo' });
+    const phases = async (main) => (await read(main)).packages.map((p) => [p.issue, p.phase]);
+    assert.deepEqual(await phases([red]), [[1, 'stuck'], [2, 'waiting']], `${age} days`);
+    assert.deepEqual(await phases([mainRun(2, 'success', '02'), red]), [[2, 'ready']], `${age} days`);
+  }
+});
+
 test('a reviewed pull request appears once: as an assignment, not also as a review record', async () => {
   const base = '/repos/example/demo';
   const comments = [comment(1, codexState(SHA_NEW), '2026-12-28T17:00:00Z', 'chatgpt-codex-connector[bot]')];

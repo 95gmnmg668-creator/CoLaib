@@ -222,7 +222,8 @@ test('a cancelled package stops, also when its pull request is still open', asyn
 });
 
 // Package 2 was merged weeks ago and package 3 needs it.
-async function weeksAfterMerge(mainRuns, extra = {}, ciWorkflow = undefined) {
+// `nowOnMain` holds the runs of main today; without it the merge was the last one.
+async function weeksAfterMerge(mainRuns, extra = {}, ciWorkflow = undefined, nowOnMain = mainRuns) {
   const base = '/repos/example/demo';
   const pr = {
     number: 7, title: 't', state: 'closed', html_url: 'u', created_at: ago(30000), updated_at: ago(29000), merged_at: ago(29000), merge_commit_sha: SHA_NEW, labels: [],
@@ -238,7 +239,9 @@ async function weeksAfterMerge(mainRuns, extra = {}, ciWorkflow = undefined) {
     const path = url.replace('https://api.github.com', '');
     if (/\/pulls\?state=(all|closed)/.test(path)) return fakeFetch({ [`GET ${path}`]: [pr] })(url, init);
     if (/\/pulls\?/.test(path)) return fakeFetch({ [`GET ${path}`]: [] })(url, init);
-    if (/\/actions\//.test(path)) return fakeFetch({ [`GET ${path}`]: { workflow_runs: mainRuns } })(url, init);
+    if (path === base) return fakeFetch({ [`GET ${path}`]: { default_branch: 'main' } })(url, init);
+    if (/\/actions\/workflows\?/.test(path)) return fakeFetch({ [`GET ${path}`]: { workflows: [{ id: 1, name: 'Full', path: '.github/workflows/full.yml', state: 'active' }] } })(url, init);
+    if (/\/actions\//.test(path)) return fakeFetch({ [`GET ${path}`]: { workflow_runs: /branch=main/.test(path) ? nowOnMain : mainRuns } })(url, init);
     return backlog(url, init);
   };
   return readWork(new GitHub({ fetchImpl }), { repo: 'example/demo', now, ciWorkflow });
@@ -266,6 +269,18 @@ test('a merge that broke main stays stuck, however old it is', async () => {
   }
   const dropped = await weeksAfterMerge([mainRun('failure')], { state: 'closed', state_reason: 'not_planned' });
   assert.deepEqual(dropped.packages.map((p) => [p.issue, p.phase]), [[3, 'waiting']]);
+});
+
+test('a merge that broke main is finished once main is green again, and releases what needs it', async () => {
+  const red = mainRun('failure');
+  for (const ciWorkflow of [undefined, 'full.yml']) {
+    const result = await weeksAfterMerge([red], {}, ciWorkflow, [{ ...mainRun('success'), id: 2 }, red]);
+    assert.deepEqual(result.packages.map((p) => [p.issue, p.phase]), [[2, 'done'], [3, 'ready']]);
+    assert.deepEqual(result.plan.next.map((n) => n.issue), [3]);
+  }
+  // Only cancelled runs say nothing about main.
+  const unknown = await weeksAfterMerge([red], {}, undefined, Array.from({ length: 100 }, () => mainRun('cancelled')));
+  assert.equal(unknown.packages[0].phase, 'stuck');
 });
 
 test('a prerequisite added to a claimed package stops its holder and may use the same files', () => {
