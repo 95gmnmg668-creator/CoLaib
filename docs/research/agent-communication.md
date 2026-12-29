@@ -165,6 +165,52 @@ Sandbox pull request 95gmnmg668-creator/colaib-sandbox#3, no person in between, 
   on 22 December, Codex refused the review; what the credit settings of both accounts allow was not checked.
 - The `colaib-codex-smoke` workflow uses an OpenAI API key and is not part of this route.
 
+## Unattended round, measured on 29 December 2026
+
+One session, started once by a schedule, took an approved package in the private sandbox and finished it
+([package 22](https://github.com/95gmnmg668-creator/colaib-sandbox/issues/22), [pull request 23](https://github.com/95gmnmg668-creator/colaib-sandbox/pull/23)).
+No person stepped in and no API key was used. The code was synthetic and held two planted faults: one for the review and one that only the full CI sees.
+
+| Step | Time (UTC) | Since the step before |
+| --- | --- | --- |
+| Session started | 10:50:40 | |
+| Package claimed | 10:52:24 | 1 min 44 s |
+| Pull request opened | 10:53:57 | 1 min 33 s |
+| Codex reports the planted fault (P2) | 10:55:25 | 1 min 28 s |
+| Repair pushed | 10:56:23 | 58 s |
+| Codex clears the repair | 10:57:14 | 51 s |
+| Full CI red, as planned | 10:57:40 | 26 s |
+| Repair pushed | 10:58:32 | 52 s |
+| Codex clears the repair | 10:59:49 | 1 min 17 s |
+| Full CI green | 11:00:20 | 31 s |
+| Merged by the sandbox gate | 11:00:35 | 15 s |
+
+Ten minutes from start to merge, with three reviews and two repairs. The CI on main was green 18 seconds later.
+
+What did not go by itself:
+
+- **The review found one of two mistakes in the same line.** Codex reported the wrong sort order, but not that the
+  function changed the list it was given. Claude repaired that because it knew the planted code. A clean review is
+  not proof that nothing is wrong.
+- **The first start failed.** At 07:00 the sandbox could not be reached: GitHub answered "not found" to every session.
+  The session stopped before the claim and reported it, as it should. The owner had to connect GitHub again, after
+  which the round was scheduled a second time. Nothing in CoLaib warns the owner about a lost connection.
+
+### A real usage limit
+
+The limit was not provoked. It was reached on 28 December, during the reviews of #76 and #77:
+
+| Moment | Time (UTC) |
+| --- | --- |
+| Codex refuses both reviews, without a reset time | 28 December, 19:49 and 19:50 |
+| One new request, on #76 only: refused | 22:53 |
+| One new request, on #76 only: accepted | 29 December, 06:11 |
+| Codex answers on #76; request for #77 follows | 06:13 and 06:15 |
+
+The packages were shown as paused and nobody asked Codex more than once per attempt. The real reset time lies
+somewhere between the last two attempts. A one-time reminder woke the session for each attempt; without a session
+that wakes up, nothing resumes.
+
 ## Architecture decisions
 
 Owner decisions of 11 December 2026: AD-1 … AD-8 approved ([#1](https://github.com/95gmnmg668-creator/CoLaib/issues/1#issuecomment-7635274031)), AD-9 approved via GitHub Apps at no cost ([#1](https://github.com/95gmnmg668-creator/CoLaib/issues/1#issuecomment-7635336292)), AD-10 deferred ([#1](https://github.com/95gmnmg668-creator/CoLaib/issues/1#issuecomment-7635346321)).
