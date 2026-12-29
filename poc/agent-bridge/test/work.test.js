@@ -173,6 +173,9 @@ test('the plan comes with the claims it was based on, so a claim made later is n
 test('a merge without a gate is the decision of the owner and does not hold up other work', () => {
   const result = state(issue(1), { claim: claim(), cycle: { phase: 'ready', waitingOn: 'owner' } });
   assert.deepEqual([result.phase, result.waitingOn, result.reason], ['decision', 'owner', 'ready to merge']);
+  assert.equal(result.fromCycle, true);
+  const question = state(issue(1, {}, { labels: [{ name: 'besluit-nodig' }] }), { claim: claim(), cycle: { phase: 'ready', waitingOn: 'owner' } });
+  assert.deepEqual([question.phase, question.fromCycle], ['decision', undefined]);
   assert.equal(state(issue(1), { claim: claim(), cycle: { phase: 'ready', waitingOn: 'gate' } }).phase, 'busy');
 });
 

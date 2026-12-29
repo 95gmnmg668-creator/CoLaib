@@ -754,6 +754,18 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     }
     assert.equal(await cycleRows.nth(1).locator('a').getAttribute('href'), 'https://github.com/example/demo/issues/2');
     assert.equal(await blocked.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    // The row of a pull request keeps what only its package knows, and does not repeat what both say.
+    const rowOfPackage = async (item, status) => {
+      await loadPackages([{ issue: 1, title: 'Fictief dubbel', needs: [], pr: 7, ...item }]);
+      const row = 'Codex is aan zet · Fictieve filters · Review' + status;
+      await blocked.waitForFunction(text => {
+        const rows = [...document.querySelectorAll('.snapshot-card .project-events li')];
+        return rows.length === 1 && rows[0].textContent.replace(/\s+/g, ' ').trim() === text;
+      }, row);
+    };
+    await rowOfPackage({ phase: 'waiting', waitingOn: 'package', needs: [3] }, ' · Pakket #1: Wacht op #3');
+    await rowOfPackage({ phase: 'paused', waitingOn: 'codex', fromCycle: true }, '');
+    await rowOfPackage({ phase: 'proposed', waitingOn: 'owner' }, ' · Pakket #1: Wacht op jouw akkoord');
     await loadPackages([{ title: 'Zonder fase' }]);
     await blocked.getByText('Dit JSON-bestand is geen CoLaib-momentopname.').waitFor();
     await blocked.close();

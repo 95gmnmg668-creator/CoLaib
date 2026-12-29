@@ -146,7 +146,11 @@ test('a package asks the owner only what its pull request does not ask already',
   const work = (extra) => ({ issue: 5, title: 'P', url: 'https://github.com/example/demo/issues/5', priority: 1, ...extra });
   const ids = (extra) => packageActions([work(extra)], 'example/demo').map((a) => a.id);
   assert.deepEqual(ids({ phase: 'decision' }), ['work-decision:5']);
-  assert.deepEqual(ids({ phase: 'decision', cycle: { phase: 'ready', waitingOn: 'owner' } }), []);
+  const cycle = { phase: 'ready', waitingOn: 'owner' };
+  assert.deepEqual(ids({ phase: 'decision', cycle, fromCycle: true }), []);
+  // A question on the issue stays, also when the pull request asks the same person for a merge.
+  assert.deepEqual(ids({ phase: 'decision', cycle }), ['work-decision:5']);
+  assert.deepEqual(backlog([work({ phase: 'decision', cycle })]).map((p) => p.fromCycle), [false]);
   assert.deepEqual(ids({ phase: 'stuck', cycle: { phase: 'repair', waitingOn: 'claude' } }), ['work-stuck:5']);
   assert.deepEqual(ids({ phase: 'busy' }), []);
   for (const phase of ['decision', 'stuck', 'proposed']) assert.deepEqual(validateRecord(packageActions([work({ phase })], 'example/demo')[0]), []);

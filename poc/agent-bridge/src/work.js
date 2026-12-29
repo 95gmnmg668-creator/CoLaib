@@ -109,6 +109,7 @@ function inCircle(number, packages) {
 //   ready | stalled              -> may be started or resumed
 //   busy | done
 export function workState(work, { issue, comments, claim, cycle, branchAt, prAt, doneIssues, packages }, { now, leaseMs = LEASE_MS, maxAttempts = MAX_ATTEMPTS }) {
+  // `fromCycle` marks a state that only repeats what the cycle of the pull request already says.
   const state = (phase, waitingOn, extra = {}) => ({
     ...work, phase, waitingOn, ...(claim ? { attempt: claim.attempt, holder: claim.agent } : {}), ...(cycle ? { cycle } : {}), ...extra,
   });
@@ -122,17 +123,17 @@ export function workState(work, { issue, comments, claim, cycle, branchAt, prAt,
     return state('proposed', 'owner', { reason: approval === 'changed' ? 'the text changed after the approval' : 'not approved yet' });
   }
   if (issue.labels.some((l) => (l.name ?? l) === DECISION_LABEL)) return state('decision', 'owner', { reason: 'a decision is open on the issue' });
-  if (cycle?.phase === 'stuck') return state('stuck', 'owner', { reason: cycle.reason });
+  if (cycle?.phase === 'stuck') return state('stuck', 'owner', { reason: cycle.reason, fromCycle: true });
 
   // The owner can add a prerequisite to a package that already runs.
   const open = work.needs.filter((n) => !doneIssues.has(n));
   if (open.length) return state('waiting', 'package', { openNeeds: open, reason: `needs ${open.map((n) => `#${n}`).join(', ')}` });
-  if (cycle?.phase === 'ready' && cycle.waitingOn === 'owner') return state('decision', 'owner', { reason: 'ready to merge' });
+  if (cycle?.phase === 'ready' && cycle.waitingOn === 'owner') return state('decision', 'owner', { reason: 'ready to merge', fromCycle: true });
 
   if (claim) {
-    if (cycle?.phase === 'blocked') return state('paused', 'codex', { reason: cycle.reason });
+    if (cycle?.phase === 'blocked') return state('paused', 'codex', { reason: cycle.reason, fromCycle: true });
     // While Codex, the CI or the merge gate is at work, silence of the builder is expected.
-    if (cycle && cycle.waitingOn !== 'claude') return state('busy', cycle.waitingOn);
+    if (cycle && cycle.waitingOn !== 'claude') return state('busy', cycle.waitingOn, { fromCycle: true });
     if (claim.state === 'paused') {
       return Date.parse(claim.resetAt ?? '') > now.getTime()
         ? state('paused', claim.agent, { reason: claim.reason, resetAt: claim.resetAt })

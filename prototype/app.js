@@ -578,10 +578,23 @@ const packagePhases = new Map([
 const finishedPhases = new Set(['done', 'merged', 'closed']);
 const isRunningCycle = item => !finishedPhases.has(item.phase);
 
-function createCycle(item) {
+function packageStatus(item) {
+  const needs = Array.isArray(item.needs) ? item.needs.filter(Number.isInteger) : [];
+  if (item.phase === 'waiting' && needs.length) return 'Wacht op ' + needs.map(number => '#' + number).join(', ');
+  const phase = packagePhases.get(item.phase) ?? 'Status onbekend';
+  const reset = Date.parse(item.resetAt ?? '');
+  if (item.phase !== 'paused' || !Number.isFinite(reset)) return phase;
+  return phase + ' tot ' + new Date(reset).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+function createCycle(item, packages) {
   const turn = finishedPhases.has(item.phase) ? 'Klaar' : cycleTurns.get(item.waitingOn) ?? 'Onbekend wie aan zet is';
   const parts = [' · ' + item.title, cyclePhases.get(item.phase) ?? 'Status onbekend'];
   if (item.repairs > 0) parts.push(item.repairs === 1 ? '1 herstelronde' : item.repairs + ' herstelrondes');
+  // What only the package knows, such as another package it waits for, is added to the same row.
+  for (const work of packages) {
+    if (work.pr === item.pr && work.phase !== 'busy' && !work.fromCycle) parts.push('Pakket #' + work.issue + ': ' + packageStatus(work));
+  }
   const row = createElement('li', '', createElement('strong', '', turn), parts.join(' · '));
   const source = githubLink(item.url);
   if (source) row.append(' ', source);
@@ -595,12 +608,7 @@ const loosePackages = snapshot => (snapshot.packages ?? [])
 function createPackage(item) {
   const queued = ['ready', 'waiting'].includes(item.phase);
   const turn = queued ? 'In de werkvoorraad' : cycleTurns.get(item.waitingOn) ?? 'Onbekend wie aan zet is';
-  let phase = packagePhases.get(item.phase) ?? 'Status onbekend';
-  const needs = Array.isArray(item.needs) ? item.needs.filter(Number.isInteger) : [];
-  if (item.phase === 'waiting' && needs.length) phase = 'Wacht op ' + needs.map(number => '#' + number).join(', ');
-  const reset = Date.parse(item.resetAt ?? '');
-  if (item.phase === 'paused' && Number.isFinite(reset)) phase += ' tot ' + new Date(reset).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' });
-  const row = createElement('li', '', createElement('strong', '', turn), ' · ' + item.title + ' · ' + phase);
+  const row = createElement('li', '', createElement('strong', '', turn), ' · ' + item.title + ' · ' + packageStatus(item));
   const source = githubLink(item.url);
   if (source) row.append(' ', source);
   return row;
@@ -775,7 +783,7 @@ function createSnapshotEntry(snapshot) {
   status.append(createElement('span', 'project-signal project-age', 'Momentopname van ', time,
     createElement('span', 'snapshot-age')));
 
-  const events = createElement('ul', 'project-events', ...cycles.map(createCycle), ...packages.map(createPackage));
+  const events = createElement('ul', 'project-events', ...cycles.map(item => createCycle(item, snapshot.packages ?? [])), ...packages.map(createPackage));
   for (const [key, label, field] of snapshotGroups) {
     for (const item of snapshot[key]) events.append(createEvent(key, label, field, item));
   }

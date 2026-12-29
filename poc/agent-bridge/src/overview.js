@@ -57,20 +57,20 @@ const PACKAGE_ORDER = ['stuck', 'decision', 'proposed', 'busy', 'stalled', 'paus
 export function backlog(packages) {
   return packages.filter(({ phase }) => phase !== 'done')
     .sort((a, b) => PACKAGE_ORDER.indexOf(a.phase) - PACKAGE_ORDER.indexOf(b.phase) || a.priority - b.priority || a.issue - b.issue)
-    .map(({ issue, title, url, phase, waitingOn, priority, openNeeds, resetAt, cycle }) => ({
-      issue, title, url, phase, waitingOn, priority, needs: openNeeds ?? [], resetAt, pr: cycle?.pr,
+    .map(({ issue, title, url, phase, waitingOn, priority, openNeeds, resetAt, cycle, fromCycle }) => ({
+      issue, title, url, phase, waitingOn, priority, needs: openNeeds ?? [], resetAt, pr: cycle?.pr, fromCycle: fromCycle === true,
     }));
 }
 
-// Proposals are approved together, so they are one action. A package with a pull request that stopped or is
-// ready to merge already has the action of its cycle.
+// Proposals are approved together, so they are one action. A pull request that stopped or is ready to
+// merge already has the action of its cycle; an open question on the issue is a separate one.
 export function packageActions(packages, repo) {
   const action = (id, what, why, where, next) => ({
     kind: 'human_action', id, state: 'open', what, why, where, next, derived: true, source: { url: where },
   });
   const proposed = packages.filter(({ phase }) => phase === 'proposed');
   const numbers = proposed.map(({ issue }) => issue).sort((a, b) => a - b);
-  const actions = packages.filter(({ phase, cycle }) => ['decision', 'stuck'].includes(phase) && cycle?.waitingOn !== 'owner')
+  const actions = packages.filter(({ phase, fromCycle }) => ['decision', 'stuck'].includes(phase) && !fromCycle)
     .map(({ issue, title, url, phase }) => (phase === 'stuck'
       ? action(`work-stuck:${issue}`, `Beslis hoe het verdergaat met #${issue}: ${title}`, 'Claude is te vaak gestopt zonder dit pakket af te ronden.', url, 'Kies of het pakket kleiner moet, opnieuw mag of vervalt.')
       : action(`work-decision:${issue}`, `Beantwoord de vraag bij #${issue}: ${title}`, 'Dit pakket staat stil tot je beslist.', url, 'Daarna kan een agent verder met het pakket.')));
