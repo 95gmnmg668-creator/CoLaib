@@ -1,10 +1,10 @@
 // The owner's daily overview, in Dutch, from facts that were read from GitHub. It never fills gaps:
 // what cannot be known from GitHub is named as unknown.
 
+import { repaired } from './cycle.js';
 import { STOPS } from './overview.js';
 
 const AGENT = { claude: 'Claude', codex: 'Codex' };
-const SOLVED = new Set(['ci_needed', 'ci', 'ready', 'merged', 'main_ci', 'done']);
 const PHASE = {
   building: 'wordt gebouwd', review_needed: 'review wordt aangevraagd', review: 'wacht op review van Codex',
   repair: 'er moet iets hersteld worden', ci_needed: 'tests worden gestart', ci: 'tests lopen', ready: 'klaar om samen te voegen',
@@ -73,7 +73,7 @@ export function dayReport({ packages, cycles, plan, capacity, mergedAt, humanAct
     ]],
     ['Wacht', waiting.map((p) => `${link(p)}: ${p.phase === 'invalid' ? 'de opdrachttekst klopt nog niet; Claude herstelt die' : dutchReason(p.reason)}${p.resetAt ? ` (tot ${clock(p.resetAt)})` : ''}`)],
     ['Klaar om te starten', packages.filter((p) => p.phase === 'ready').map((p) => link(p))],
-    ['Fouten gevonden', sent.map((c) => `${link(c)}: ${c.repairs} keer teruggestuurd, ${SOLVED.has(c.phase) ? 'hersteld' : 'nog niet hersteld'}`)],
+    ['Fouten gevonden', sent.map((c) => `${link(c)}: ${c.repairs} keer teruggestuurd, ${repaired(c) ? 'hersteld' : 'nog niet hersteld'}`)],
   ];
   const codexText = {
     available: () => `beschikbaar (gezien ${clock(codex.observedAt)})`,

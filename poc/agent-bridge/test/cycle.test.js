@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { combineRuns, cycleStep, readCycles, repairRounds, reviewDispatchId } from '../src/cycle.js';
+import { combineRuns, cycleStep, readCycles, repairRounds, reviewDispatchId, repaired } from '../src/cycle.js';
 import { GitHub } from '../src/github.js';
 import { codexState, comment, fakeFetch, pull, SHA_NEW, SHA_OLD } from './fake-github.js';
 
@@ -310,4 +310,9 @@ test('after a merge the workflows on the merge commit count, scheduled runs do n
   assert.equal(await phase(on(1, 'push', 'success'), on(2, 'push', 'failure')), 'stuck');
   assert.equal(await phase(on(1, 'push', null)), 'main_ci');
   assert.equal(await phase(on(1, 'schedule', 'success')), 'merged');
+});
+
+test('what was sent back counts as repaired once the review is over', () => {
+  assert.deepEqual(['repair', 'review', 'stuck', 'ci', 'ready', 'done'].map((phase) => repaired({ repairs: 1, phase })), [false, false, false, true, true, true]);
+  assert.equal(repaired({ repairs: 0, phase: 'done' }), undefined);
 });

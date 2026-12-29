@@ -49,7 +49,8 @@ jobs:
               results: [.results[] | {what, source: {url: .source.url}}],
               blockers: [.blockers[] | {what, since, source: {url: .source.url}}],
               executions: [.executions[] | {agent, state, source: {url: .source.url}}],
-              cycles: [.cycles[] | {pr, title, url, phase, waitingOn, repairs, reason, since}],
+              cycles: [.cycles[] | {pr, title, url, phase, waitingOn, repairs, reason, since, mergedAt, repaired}],
+              capacity: {codex: (.capacity.codex | {state, observedAt, limitAt, retryAt, resetKnown})},
               packages: [.packages[] | {issue, title, url, phase, waitingOn, needs, resetAt, pr, fromCycle}]
             }' > published-status/snapshot.json
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4

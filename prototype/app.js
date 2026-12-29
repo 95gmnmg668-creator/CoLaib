@@ -578,19 +578,23 @@ const packagePhases = new Map([
 const finishedPhases = new Set(['done', 'merged', 'closed']);
 const isRunningCycle = item => !finishedPhases.has(item.phase);
 
+const shortTime = value => new Date(value).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' });
+
 function packageStatus(item) {
   const needs = Array.isArray(item.needs) ? item.needs.filter(Number.isInteger) : [];
   if (item.phase === 'waiting' && needs.length) return 'Wacht op ' + needs.map(number => '#' + number).join(', ');
   const phase = packagePhases.get(item.phase) ?? 'Status onbekend';
-  const reset = Date.parse(item.resetAt ?? '');
-  if (item.phase !== 'paused' || !Number.isFinite(reset)) return phase;
-  return phase + ' tot ' + new Date(reset).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' });
+  if (item.phase !== 'paused' || !Number.isFinite(Date.parse(item.resetAt ?? ''))) return phase;
+  return phase + ' tot ' + shortTime(item.resetAt);
 }
 
 function createCycle(item, packages) {
   const turn = finishedPhases.has(item.phase) ? 'Klaar' : cycleTurns.get(item.waitingOn) ?? 'Onbekend wie aan zet is';
   const parts = [' · ' + item.title, cyclePhases.get(item.phase) ?? 'Status onbekend'];
-  if (item.repairs > 0) parts.push(item.repairs === 1 ? '1 herstelronde' : item.repairs + ' herstelrondes');
+  if (item.repairs > 0) {
+    const outcome = new Map([[true, ', hersteld'], [false, ', nog niet hersteld']]).get(item.repaired) ?? '';
+    parts.push((item.repairs === 1 ? '1 herstelronde' : item.repairs + ' herstelrondes') + outcome);
+  }
   // What only the package knows, such as another package it waits for, is added to the same row.
   for (const work of packages) {
     if (work.pr === item.pr && work.phase !== 'busy' && !work.fromCycle) parts.push('Pakket #' + work.issue + ': ' + packageStatus(work));
@@ -599,6 +603,32 @@ function createCycle(item, packages) {
   const source = githubLink(item.url);
   if (source) row.append(' ', source);
   return row;
+}
+
+// The last 24 hours before the snapshot. Older snapshots have no merge times, so they get no such row.
+function createDayRow(snapshot) {
+  if (!snapshot.capacity) return [];
+  const until = Date.parse(snapshot.observedAt);
+  const merged = (snapshot.cycles ?? []).filter(item => until - Date.parse(item.mergedAt ?? '') <= 24 * 60 * 60 * 1000);
+  const sentBack = merged.filter(item => item.repairs > 0).length;
+  let text = merged.length ? merged.length + ' samengevoegd' : 'Niets samengevoegd';
+  if (sentBack) text += ', waarvan ' + sentBack + ' na herstel';
+  return [createElement('li', '', createElement('strong', '', 'Laatste 24 uur'), ' · ' + text)];
+}
+
+// Only what Codex itself reported. Nothing on GitHub tells the capacity of Claude or the costs.
+function createCapacityRows(snapshot) {
+  if (!snapshot.capacity) return [];
+  const { state, observedAt, limitAt, retryAt, resetKnown } = snapshot.capacity.codex ?? {};
+  const known = value => Number.isFinite(Date.parse(value ?? ''));
+  let text = 'Onbekend';
+  if (state === 'available' && known(observedAt)) text = 'Beschikbaar, gezien op ' + shortTime(observedAt);
+  if (state === 'limited' && known(limitAt)) {
+    text = 'Limiet bereikt op ' + shortTime(limitAt);
+    if (known(retryAt)) text += ', ' + (resetKnown ? 'reset' : 'nieuwe poging') + ' vanaf ' + shortTime(retryAt);
+  }
+  return [['Capaciteit Codex', text], ['Capaciteit Claude en kosten', 'Niet uit GitHub af te lezen']]
+    .map(([label, value]) => createElement('li', '', createElement('strong', '', label), ' · ' + value));
 }
 
 // A package with a pull request in the list is already shown there.
@@ -783,10 +813,11 @@ function createSnapshotEntry(snapshot) {
   status.append(createElement('span', 'project-signal project-age', 'Momentopname van ', time,
     createElement('span', 'snapshot-age')));
 
-  const events = createElement('ul', 'project-events', ...cycles.map(item => createCycle(item, snapshot.packages ?? [])), ...packages.map(createPackage));
+  const events = createElement('ul', 'project-events', ...createDayRow(snapshot), ...cycles.map(item => createCycle(item, snapshot.packages ?? [])), ...packages.map(createPackage));
   for (const [key, label, field] of snapshotGroups) {
     for (const item of snapshot[key]) events.append(createEvent(key, label, field, item));
   }
+  events.append(...createCapacityRows(snapshot));
   if (!events.childElementCount) events.append(createElement('li', '', 'Niets in deze momentopname.'));
 
   const card = createElement('details', 'project snapshot-card',
