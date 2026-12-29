@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { TRUSTED_ASSOCIATIONS } from './snapshot.js';
 import { readClaims, workBranch } from './claims.js';
-import { ALL_CHECKS, combineRuns, cycleStep, readCycles } from './cycle.js';
+import { ALL_CHECKS, combineRuns, cycleStep, mainFailures, readCycles, recovered } from './cycle.js';
 
 export const AGENTS = Object.freeze(['claude', 'codex']);
 export const DECISION_LABEL = 'besluit-nodig';
@@ -109,6 +109,7 @@ function inCircle(number, packages) {
 //   ready | stalled              -> may be started or resumed
 //   busy | done
 export function workState(work, { issue, comments, claim, cycle, branchAt, prAt, doneIssues, packages }, { now, leaseMs = LEASE_MS, maxAttempts = MAX_ATTEMPTS }) {
+  // `fromCycle` marks a state that only repeats what the cycle of the pull request already says.
   const state = (phase, waitingOn, extra = {}) => ({
     ...work, phase, waitingOn, ...(claim ? { attempt: claim.attempt, holder: claim.agent } : {}), ...(cycle ? { cycle } : {}), ...extra,
   });
@@ -122,17 +123,17 @@ export function workState(work, { issue, comments, claim, cycle, branchAt, prAt,
     return state('proposed', 'owner', { reason: approval === 'changed' ? 'the text changed after the approval' : 'not approved yet' });
   }
   if (issue.labels.some((l) => (l.name ?? l) === DECISION_LABEL)) return state('decision', 'owner', { reason: 'a decision is open on the issue' });
-  if (cycle?.phase === 'stuck') return state('stuck', 'owner', { reason: cycle.reason });
+  if (cycle?.phase === 'stuck') return state('stuck', 'owner', { reason: cycle.reason, fromCycle: true });
 
   // The owner can add a prerequisite to a package that already runs.
   const open = work.needs.filter((n) => !doneIssues.has(n));
-  if (open.length) return state('waiting', 'package', { reason: `needs ${open.map((n) => `#${n}`).join(', ')}` });
-  if (cycle?.phase === 'ready' && cycle.waitingOn === 'owner') return state('decision', 'owner', { reason: 'ready to merge' });
+  if (open.length) return state('waiting', 'package', { openNeeds: open, reason: `needs ${open.map((n) => `#${n}`).join(', ')}` });
+  if (cycle?.phase === 'ready' && cycle.waitingOn === 'owner') return state('decision', 'owner', { reason: 'ready to merge', fromCycle: true });
 
   if (claim) {
-    if (cycle?.phase === 'blocked') return state('paused', 'codex', { reason: cycle.reason });
+    if (cycle?.phase === 'blocked') return state('paused', 'codex', { reason: cycle.reason, fromCycle: true });
     // While Codex, the CI or the merge gate is at work, silence of the builder is expected.
-    if (cycle && cycle.waitingOn !== 'claude') return state('busy', cycle.waitingOn);
+    if (cycle && cycle.waitingOn !== 'claude') return state('busy', cycle.waitingOn, { fromCycle: true });
     if (claim.state === 'paused') {
       return Date.parse(claim.resetAt ?? '') > now.getTime()
         ? state('paused', claim.agent, { reason: claim.reason, resetAt: claim.resetAt })
@@ -218,29 +219,35 @@ export function claimConflict(states, issue, { maxParallel = MAX_PARALLEL } = {}
   return states.filter((s) => s.phase === 'busy').length > maxParallel ? `already ${maxParallel} packages at the same time` : null;
 }
 
-export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mergedBy, now = new Date(), leaseMs, maxAttempts, maxParallel }) {
+// `read` is a result of readCycles that the caller already has, with the outcome of mainFailures as `main`;
+// reading them twice would double the requests.
+export async function readWork(github, { repo, agent = 'claude', ciWorkflow, mergedBy, now = new Date(), leaseMs, maxAttempts, maxParallel, read }) {
   const base = `/repos/${repo}`;
   const { data: items } = await github.getAll(`${base}/issues?state=all&per_page=100`);
   const issues = items.filter((i) => !i.pull_request && isTrusted(i));
   const works = issues.map((issue) => ({ issue, work: parseWork(issue) })).filter(({ work }) => work);
   const packages = new Map(works.map(({ work }) => [work.issue, work]));
-  const { cycles, ciWorkflowFound } = await readCycles(github, { repo, ciWorkflow, mergedBy, now });
+  const { cycles: readings, ciWorkflowFound, main: knownMain } = read ?? await readCycles(github, { repo, ciWorkflow, mergedBy, now });
   const { data: pulls } = await github.getAll(`${base}/pulls?state=all&per_page=100`);
   const claims = await readClaims(github, repo);
 
   const prOf = (number) => pulls.filter((pr) => pr.head.ref === workBranch(number) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase())
     .sort((a, b) => b.number - a.number)[0];
-  // readCycles leaves out merges of more than a week ago. Their check on main still counts: a failure
+  // readCycles leaves out merges from before its window. Their check on main still counts: a failure
   // that nobody repaired must not turn into finished work by getting old.
   const older = new Map();
   for (const number of packages.keys()) {
     const pr = prOf(number);
-    if (!pr?.merged_at || cycles.some((c) => c.pr === pr.number)) continue;
+    if (!pr?.merged_at || readings.some((c) => c.pr === pr.number)) continue;
     older.set(pr.number, cycleStep({ pr, mainRuns: await mainRunsOf(github, base, pr, ciWorkflow) }, { now, mergedBy }));
   }
+  // The run of the merge itself stays red after a repair, so the state of main now decides.
+  const broke = [...readings, ...older.values()].some((c) => c.stop === 'main_red');
+  const main = knownMain ?? (broke ? await mainFailures(github, { repo, ciWorkflow }) : undefined);
+  const cycles = readings.map((c) => recovered(c, main));
   const cycleOf = (number) => {
     const pr = prOf(number)?.number;
-    return cycles.find((c) => c.pr === pr) ?? older.get(pr);
+    return cycles.find((c) => c.pr === pr) ?? recovered(older.get(pr), main);
   };
   // Finished means merged with a green main. Path filters can mean that no CI ever runs on main, so
   // after half an hour without a run a merge counts too. The issue itself may stay open: a merge by a

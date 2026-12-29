@@ -1,10 +1,12 @@
-// One project overview: the attention lists plus every running assignment and who it waits for.
+// One project overview: the attention lists, every running assignment and who it waits for, and the
+// approved backlog behind them.
 //
 // The cycle already tells the state of each review, so the separate derived review records are left
 // out here; the same fact must not appear twice. A blocker such as a usage limit stays a blocker.
 
 import { mainFailures, readCycles } from './cycle.js';
 import { snapshot } from './snapshot.js';
+import { readWork } from './work.js';
 
 const REPLACED = /^(codex-review|review-ok):/;
 const keep = (record) => !(record.derived && REPLACED.test(record.id));
@@ -49,22 +51,57 @@ function mainAction({ workflow, runId, url }) {
   };
 }
 
+const PACKAGE_ORDER = ['stuck', 'decision', 'proposed', 'busy', 'stalled', 'paused', 'ready', 'waiting', 'invalid'];
+
+// What an interface needs to show the backlog. Finished packages are left out: their merge is in the cycles.
+export function backlog(packages) {
+  return packages.filter(({ phase }) => phase !== 'done')
+    .sort((a, b) => PACKAGE_ORDER.indexOf(a.phase) - PACKAGE_ORDER.indexOf(b.phase) || a.priority - b.priority || a.issue - b.issue)
+    .map(({ issue, title, url, phase, waitingOn, priority, openNeeds, resetAt, cycle, fromCycle }) => ({
+      issue, title, url, phase, waitingOn, priority, needs: openNeeds ?? [], resetAt, pr: cycle?.pr, fromCycle: fromCycle === true,
+    }));
+}
+
+// Proposals are approved together, so they are one action. A pull request that stopped or is ready to
+// merge already has the action of its cycle; an open question on the issue is a separate one.
+export function packageActions(packages, repo) {
+  const action = (id, what, why, where, next) => ({
+    kind: 'human_action', id, state: 'open', what, why, where, next, derived: true, source: { url: where },
+  });
+  const proposed = packages.filter(({ phase }) => phase === 'proposed');
+  const numbers = proposed.map(({ issue }) => issue).sort((a, b) => a - b);
+  const actions = packages.filter(({ phase, fromCycle }) => ['decision', 'stuck'].includes(phase) && !fromCycle)
+    .map(({ issue, title, url, phase }) => (phase === 'stuck'
+      ? action(`work-stuck:${issue}`, `Beslis hoe het verdergaat met #${issue}: ${title}`, 'Claude is te vaak gestopt zonder dit pakket af te ronden.', url, 'Kies of het pakket kleiner moet, opnieuw mag of vervalt.')
+      : action(`work-decision:${issue}`, `Beantwoord de vraag bij #${issue}: ${title}`, 'Dit pakket staat stil tot je beslist.', url, 'Daarna kan een agent verder met het pakket.')));
+  if (!proposed.length) return actions;
+  const [first] = proposed;
+  return [...actions, action(
+    `work-proposed:${numbers.join('-')}`,
+    proposed.length === 1 ? `Beslis over het voorgestelde pakket #${first.issue}: ${first.title}` : `Beslis over ${proposed.length} voorgestelde pakketten: ${numbers.map((n) => `#${n}`).join(', ')}`,
+    'Agents beginnen alleen aan pakketten die jij hebt goedgekeurd.',
+    proposed.length === 1 ? first.url : `https://github.com/${repo}/issues`,
+    'Zeg tegen Claude welke pakketten door mogen.',
+  )];
+}
+
 export async function overview(github, options) {
   const { repo, ciWorkflow, mergedBy, mergedWithinDays = 1 } = options;
   const base = await snapshot(github, options);
-  const { cycles: read, ciWorkflowFound } = await readCycles(github, { repo, ciWorkflow, mergedBy, mergedWithinDays });
+  const reading = await readCycles(github, { repo, ciWorkflow, mergedBy, mergedWithinDays });
   // A red main is one action, whatever merge it came from, and ends when main is green again.
-  const { failures, unknown } = await mainFailures(github, { repo, ciWorkflow });
-  const cycles = read.map((cycle) => (cycle.stop === 'main_red' && !failures.length && !unknown.length
-    ? { ...cycle, phase: 'done', waitingOn: null, stop: undefined, reason: 'main is green again' } : cycle));
+  const main = await mainFailures(github, { repo, ciWorkflow });
+  const { failures, unknown } = main;
+  const { packages, cycles } = await readWork(github, { repo, ciWorkflow, mergedBy, read: { ...reading, main } });
   const actions = cycles.filter((cycle) => cycle.stop !== 'main_red' || !failures.length).map(ownerAction).filter(Boolean);
   return {
     ...base,
-    humanActions: [...base.humanActions, ...actions, ...failures.map(mainAction)],
+    humanActions: [...base.humanActions, ...actions, ...failures.map(mainAction), ...packageActions(packages, repo)],
     results: base.results.filter(keep),
     executions: base.executions.filter(keep),
     cycles,
-    ciWorkflowFound,
+    packages: backlog(packages),
+    ciWorkflowFound: reading.ciWorkflowFound,
     mainUnknown: unknown,
     stats: { ...github.stats },
   };

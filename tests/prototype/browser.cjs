@@ -724,6 +724,50 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     assert.equal(await blocked.locator('.snapshot-card .project-signal:not(.project-age)').count(), 0);
     await loadCycles(blocked, [{ title: 'Zonder fase' }]);
     await blocked.getByText('Dit JSON-bestand is geen CoLaib-momentopname.').waitFor();
+    // The approved backlog follows the assignments; a package with a listed pull request is not shown twice.
+    const loadPackages = packages => blocked.getByLabel('CoLaib-statusbestand (JSON)').setInputFiles({
+      name: 'packages.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+        ...snapshot, humanActions: [], blockers: [], results: [], executions: [], packages,
+        cycles: [{ pr: 7, title: 'Fictieve filters', phase: 'review', waitingOn: 'codex', repairs: 0 }],
+      })),
+    });
+    await loadPackages([
+      { issue: 1, title: 'Fictief dubbel', phase: 'busy', waitingOn: 'codex', needs: [], pr: 7 },
+      { issue: 2, title: 'Fictief voorstel', phase: 'proposed', waitingOn: 'owner', needs: [], url: 'https://github.com/example/demo/issues/2' },
+      { issue: 3, title: 'Fictief werk', phase: 'busy', waitingOn: 'claude', needs: [] },
+      { issue: 4, title: 'Fictieve start', phase: 'ready', waitingOn: null, needs: [] },
+      { issue: 5, title: 'Fictief vervolg', phase: 'waiting', waitingOn: 'package', needs: [3, 4] },
+      { issue: 6, title: 'Fictieve pauze', phase: 'paused', waitingOn: 'claude', needs: [], resetAt: '2026-12-28T20:00:00Z' },
+      { issue: 7, title: 'Fictief nieuws', phase: 'iets-nieuws', waitingOn: 'iemand' },
+    ]);
+    await blocked.locator('.snapshot-card .project-signal', { hasText: '2 opdrachten lopen' }).waitFor();
+    const packageTexts = (await cycleRows.allTextContents()).map(text => text.replace(/\s+/g, ' ').trim());
+    assert.equal(packageTexts.length, 7);
+    for (const [index, start] of ['Codex is aan zet · Fictieve filters · Review',
+      'Jij bent aan zet · Fictief voorstel · Wacht op jouw akkoord',
+      'Claude is aan zet · Fictief werk · Opgepakt',
+      'In de werkvoorraad · Fictieve start · Kan starten',
+      'In de werkvoorraad · Fictief vervolg · Wacht op #3, #4',
+      'Claude is aan zet · Fictieve pauze · Gepauzeerd tot ',
+      'Onbekend wie aan zet is · Fictief nieuws · Status onbekend'].entries()) {
+      assert.ok(packageTexts[index].startsWith(start), packageTexts[index]);
+    }
+    assert.equal(await cycleRows.nth(1).locator('a').getAttribute('href'), 'https://github.com/example/demo/issues/2');
+    assert.equal(await blocked.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    // The row of a pull request keeps what only its package knows, and does not repeat what both say.
+    const rowOfPackage = async (item, status) => {
+      await loadPackages([{ issue: 1, title: 'Fictief dubbel', needs: [], pr: 7, ...item }]);
+      const row = 'Codex is aan zet · Fictieve filters · Review' + status;
+      await blocked.waitForFunction(text => {
+        const rows = [...document.querySelectorAll('.snapshot-card .project-events li')];
+        return rows.length === 1 && rows[0].textContent.replace(/\s+/g, ' ').trim() === text;
+      }, row);
+    };
+    await rowOfPackage({ phase: 'waiting', waitingOn: 'package', needs: [3] }, ' · Pakket #1: Wacht op #3');
+    await rowOfPackage({ phase: 'paused', waitingOn: 'codex', fromCycle: true }, '');
+    await rowOfPackage({ phase: 'proposed', waitingOn: 'owner' }, ' · Pakket #1: Wacht op jouw akkoord');
+    await loadPackages([{ title: 'Zonder fase' }]);
+    await blocked.getByText('Dit JSON-bestand is geen CoLaib-momentopname.').waitFor();
     await blocked.close();
     // The content security policy allows the app itself, also in the floating window, and nothing else.
     const guarded = await browser.newPage({ viewport: { width: 800, height: 700 } });
