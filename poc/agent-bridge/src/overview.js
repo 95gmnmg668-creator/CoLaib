@@ -4,7 +4,8 @@
 // The cycle already tells the state of each review, so the separate derived review records are left
 // out here; the same fact must not appear twice. A blocker such as a usage limit stays a blocker.
 
-import { mainFailures, readCycles } from './cycle.js';
+import { readCapacity } from './capacity.js';
+import { mainFailures, readCycles, repaired } from './cycle.js';
 import { snapshot } from './snapshot.js';
 import { readWork } from './work.js';
 
@@ -92,14 +93,16 @@ export async function overview(github, options) {
   // A red main is one action, whatever merge it came from, and ends when main is green again.
   const main = await mainFailures(github, { repo, ciWorkflow });
   const { failures, unknown } = main;
-  const { packages, cycles } = await readWork(github, { repo, ciWorkflow, mergedBy, read: { ...reading, main } });
+  const { packages, cycles, mergedAt } = await readWork(github, { repo, ciWorkflow, mergedBy, read: { ...reading, main } });
   const actions = cycles.filter((cycle) => cycle.stop !== 'main_red' || !failures.length).map(ownerAction).filter(Boolean);
   return {
     ...base,
     humanActions: [...base.humanActions, ...actions, ...failures.map(mainAction), ...packageActions(packages, repo)],
     results: base.results.filter(keep),
     executions: base.executions.filter(keep),
-    cycles,
+    // The daily overview: what was merged and when, what was repaired, and what Codex reported about its limit.
+    cycles: cycles.map((cycle) => ({ ...cycle, mergedAt: mergedAt.get(cycle.pr) ?? undefined, repaired: repaired(cycle) })),
+    capacity: await readCapacity(github, { repo, cycles }),
     packages: backlog(packages),
     ciWorkflowFound: reading.ciWorkflowFound,
     mainUnknown: unknown,

@@ -94,6 +94,8 @@ test('a merge that made main red gives one action, and is done once main is gree
     [`GET ${base}/actions/runs?head_sha=${pr.merge_commit_sha}&per_page=100`]: { workflow_runs: [red] },
   } }), { repo: 'example/demo' });
   const failing = await read([red]);
+  // The merge time and what Codex reported are for the daily overview; without a signal its capacity is unknown.
+  assert.deepEqual([failing.cycles[0].mergedAt, failing.cycles[0].repaired, failing.capacity.codex.state], [day, undefined, 'unknown']);
   assert.deepEqual([failing.cycles[0].phase, failing.humanActions.map(({ id }) => id)], ['stuck', ['main-red:1']]);
   const recovered = await read([mainRun(2, 'success', '02'), red]);
   assert.deepEqual([recovered.cycles[0].phase, recovered.cycles[0].waitingOn, recovered.humanActions], ['done', null, []]);

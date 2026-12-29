@@ -766,6 +766,37 @@ const prototypeUrl = process.env.COLAIB_PROTOTYPE_URL || 'http://localhost:3000'
     await rowOfPackage({ phase: 'waiting', waitingOn: 'package', needs: [3] }, ' · Pakket #1: Wacht op #3');
     await rowOfPackage({ phase: 'paused', waitingOn: 'codex', fromCycle: true }, '');
     await rowOfPackage({ phase: 'proposed', waitingOn: 'owner' }, ' · Pakket #1: Wacht op jouw akkoord');
+    // The daily overview counts back from the snapshot, and what is not known is called unknown.
+    const dayRows = async (capacity, cycles = []) => {
+      await blocked.getByLabel('CoLaib-statusbestand (JSON)').setInputFiles({
+        name: 'day.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+          ...snapshot, observedAt: '2026-12-29T10:00:00Z', humanActions: [], blockers: [], results: [], executions: [], cycles, capacity,
+        })),
+      });
+      await blocked.locator('.project-events li', { hasText: 'Capaciteit Codex' }).waitFor({ state: 'attached' });
+      return (await cycleRows.allTextContents()).map(text => text.replace(/\s+/g, ' ').trim());
+    };
+    const dayCycle = extra => ({ title: 'Fictieve dag', phase: 'done', waitingOn: null, repairs: 0, ...extra });
+    const day = await dayRows({ codex: { state: 'limited', limitAt: '2026-12-29T07:00:00Z', retryAt: '2026-12-29T10:00:00Z', resetKnown: false } }, [
+      dayCycle({ mergedAt: '2026-12-29T09:00:00Z', repairs: 2, repaired: true }),
+      dayCycle({ mergedAt: '2026-12-28T11:00:00Z' }),
+      dayCycle({ mergedAt: '2026-12-28T09:00:00Z' }),
+      dayCycle({ phase: 'repair', waitingOn: 'claude', repairs: 1, repaired: false }),
+    ]);
+    assert.equal(day.length, 7);
+    assert.equal(day[0], 'Laatste 24 uur · 2 samengevoegd, waarvan 1 na herstel');
+    assert.equal(day[1], 'Klaar · Fictieve dag · Afgerond, main is groen · 2 herstelrondes, hersteld');
+    assert.equal(day[4], 'Claude is aan zet · Fictieve dag · Herstel · 1 herstelronde, nog niet hersteld');
+    assert.match(day[5], /^Capaciteit Codex · Limiet bereikt op 29-12-2026.*, nieuwe poging vanaf 29-12-2026/);
+    assert.equal(day[6], 'Capaciteit Claude en kosten · Niet uit GitHub af te lezen');
+    assert.equal(await blocked.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await dayRows({ codex: { state: 'available', observedAt: '2026-12-29T07:00:00Z' } });
+    await blocked.locator('.project-events li', { hasText: 'Beschikbaar, gezien op 29-12-2026' }).waitFor({ state: 'attached' });
+    for (const codex of [{ state: 'unknown' }, { state: 'available' }, undefined]) {
+      await dayRows({ codex });
+      await blocked.locator('.project-events li', { hasText: 'Capaciteit Codex · Onbekend' }).waitFor({ state: 'attached' });
+    }
+    assert.equal((await cycleRows.allTextContents())[0], 'Laatste 24 uur · Niets samengevoegd');
     await loadPackages([{ title: 'Zonder fase' }]);
     await blocked.getByText('Dit JSON-bestand is geen CoLaib-momentopname.').waitFor();
     await blocked.close();

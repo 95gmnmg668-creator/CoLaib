@@ -219,6 +219,10 @@ export async function mainFailures(github, { repo, ciWorkflow = ALL_CHECKS }) {
 export const recovered = (cycle, main) => (cycle?.stop === 'main_red' && main && !main.failures.length && !main.unknown.length
   ? { ...cycle, phase: 'done', waitingOn: null, stop: undefined, reason: 'main is green again' } : cycle);
 
+// Whether what was sent back is repaired by now; undefined when nothing was sent back.
+const REPAIRED = new Set(['ci_needed', 'ci', 'ready', 'merged', 'main_ci', 'done']);
+export const repaired = ({ repairs, phase }) => (repairs > 0 ? REPAIRED.has(phase) : undefined);
+
 // The newest run that says something about the branch. A cancelled or skipped run has no outcome. Any run of the
 // same workflow can show that it works again, but only a push or a dispatched check can report the branch as red.
 async function lastOutcome(github, path) {
